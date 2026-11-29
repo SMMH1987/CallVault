@@ -228,19 +228,21 @@ private fun AgentProfilesDialog(client: AgentSettingsClient, preferences: AppPre
 
 private fun load(client: AgentSettingsClient, preferences: AppPreferences): AgentData {
     val raw = runCatching { client.rawSchema() }.getOrNull()
-    val fromServer = raw?.let { runCatching { AgentSchema.parse(it) }.getOrNull() }
+    // A schema with no field this build can edit (e.g. the server's early form-key list) is not used.
+    fun usable(s: AgentSchema?) = s?.takeIf { it.fields.any { f -> f.type != AgentFieldType.UNKNOWN } }
+    val fromServer = usable(raw?.let { runCatching { AgentSchema.parse(it) }.getOrNull() })
     val (schema, source) = when {
         fromServer != null -> {
             preferences.setAgentSchemaCache(raw)
             fromServer to SchemaSource.SERVER
         }
-        else -> preferences.getAgentSchemaCache()?.let { cached -> runCatching { AgentSchema.parse(cached) }.getOrNull() }
+        else -> usable(preferences.getAgentSchemaCache()?.let { cached -> runCatching { AgentSchema.parse(cached) }.getOrNull() })
             ?.let { it to SchemaSource.CACHE }
             ?: (AgentSchema.parse(AgentSchemaFallback.JSON) to SchemaSource.BUILT_IN)
     }
     // The profile list is the call that must work: without it there is nothing to show, so its error stands.
     val profiles = client.profiles()
-    return AgentData(schema, source, runCatching { client.scenarios() }.getOrDefault(emptyList()), profiles,
+    return AgentData(schema, source, schema.scenarios.ifEmpty { runCatching { client.scenarios() }.getOrDefault(emptyList()) }, profiles,
         runCatching { client.activeProfileId() }.getOrNull())
 }
 

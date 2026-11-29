@@ -52,13 +52,15 @@ internal class AgentSettingsClient(baseUrl: String, private val token: String, p
 
     /** The profile calls on this phone use; null when the server has no `/api/active` yet. */
     fun activeProfileId(): String? = try {
-        JSONObject(request("GET", "/api/active")).optString("profile_id").ifEmpty { null }
+        JSONObject(request("GET", "/api/active")).let { it.optString("name").ifEmpty { it.optString("profile_id") } }.ifEmpty { null }
     } catch (e: HttpError) {
         if (e.code == 404) null else throw e
     }
 
     fun setActiveProfile(id: String) {
-        request("PUT", "/api/active", JSONObject().put("profile_id", id).toString())
+        // "name" is the live server's field; "profile_id" is the proposal's. Sending both suits either.
+        request("PUT", "/api/active", JSONObject().put("name", id).put("profile_id", id)
+            .put("updated_by", "device:$deviceName").toString())
     }
 
     /**
@@ -66,19 +68,27 @@ internal class AgentSettingsClient(baseUrl: String, private val token: String, p
      * `updated_at` the edit started from, so a dashboard save in between is reported, not overwritten.
      */
     fun saveProfile(id: String, profile: JSONObject, ifMatch: String?): SaveResult {
-        val body = JSONObject(profile.toString()).put("id", id).put("updated_by", "device:$deviceName")
+        val body = JSONObject(profile.toString()).put("updated_by", "device:$deviceName")
+        if (!body.has("name") && !body.has("id")) body.put("name", id)
+        // The live server checks base_updated_at in the body; the If-Match header is the proposal's form.
+        if (!ifMatch.isNullOrEmpty()) body.put("base_updated_at", ifMatch)
         return try {
             val headers = if (ifMatch.isNullOrEmpty()) emptyMap() else mapOf("If-Match" to ifMatch)
             SaveResult.Saved(JSONObject(request("PUT", "/api/profiles/" + enc(id), body.toString(), headers)))
         } catch (e: HttpError) {
             when (e.code) {
-                409, 412 -> SaveResult.Conflict(runCatching { JSONObject(e.body) }.getOrNull()?.let { it.optJSONObject("current") ?: it.takeIf { j -> j.has("id") } })
+                409, 412 -> SaveResult.Conflict(serverCopy(e.body))
                 422 -> SaveResult.Invalid(parseErrors(e.body))
                 else -> SaveResult.Failed(e.message.orEmpty())
             }
         } catch (e: IOException) {
             SaveResult.Failed(e.message.orEmpty())
         }
+    }
+
+    /** The server's copy in a 409 body: `{current: …}`, `{profile: …}` or the profile itself. */
+    private fun serverCopy(body: String): JSONObject? = runCatching { JSONObject(body) }.getOrNull()?.let {
+        it.optJSONObject("current") ?: it.optJSONObject("profile") ?: it.takeIf { j -> j.has("id") || j.has("name") }
     }
 
     private fun parseErrors(body: String): List<Pair<String, String>> = runCatching {

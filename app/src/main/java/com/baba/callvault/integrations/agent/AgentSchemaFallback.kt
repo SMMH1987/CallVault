@@ -9,51 +9,54 @@
 package com.baba.callvault.integrations.agent
 
 /**
- * Used only while the agent server does not serve `/api/agent/schema` yet (it answers 404), and no
- * schema was cached from an earlier visit. It mirrors the fields of profiles-api-proposal.md
- * (2026-11-29). The server copy replaces it as soon as one exists, and the editor says which one it shows.
+ * Used only while the agent server does not serve a usable `/api/agent/schema` (none, or one without
+ * the editor fields), and nothing usable was cached. Keys are the live server's flat config keys
+ * (profiles API on the agent server, schema version 1, 2026-11-29), so edits land where the agent
+ * reads them. The server copy replaces this as soon as it has labels and types, and the editor says
+ * which one it shows.
  *
- * Limits: speed 0.7–1.3 is Soniox's documented range (docs.soniox.com/tts/concepts/speech-speed).
- * Voices are the scenario presets checked against the live tts-rt-v2 list on 2026-11-29.
+ * Ranges are the server's own (2026-11-29). Speed 0.7–1.3 is also Soniox's documented range
+ * (docs.soniox.com/tts/concepts/speech-speed). Voices are the tts-rt-v2 voices checked on 2026-11-29.
+ * The turn_mode values are not confirmed by the server yet.
  */
 internal object AgentSchemaFallback {
     const val JSON = """
 {
   "schema_version": 0,
   "groups": [
-    {"key": "llm", "label_fa": "مدل زبانی"},
-    {"key": "voice", "label_fa": "صدا"},
+    {"key": "voice", "label_fa": "صدا و گفتار"},
     {"key": "turn", "label_fa": "تشخیص پایان حرف"},
-    {"key": "style", "label_fa": "سبک گفتار"},
-    {"key": "phone", "label_fa": "تلفن"},
-    {"key": "business", "label_fa": "کسب‌وکار"}
+    {"key": "model", "label_fa": "مدل‌ها"},
+    {"key": "prompt", "label_fa": "دستور ایجنت"}
   ],
   "fields": [
-    {"key": "name", "group": "business", "type": "text", "label_fa": "نام پروفایل"},
-    {"key": "llm_model", "group": "llm", "type": "enum", "label_fa": "مدل",
-     "options": [{"value": "gemini-2.5-flash-lite", "label_fa": "Gemini 2.5 Flash-Lite"}]},
-    {"key": "system_prompt", "group": "llm", "type": "textarea", "label_fa": "دستور ایجنت"},
     {"key": "voice", "group": "voice", "type": "enum", "label_fa": "صدا",
      "options": [{"value": "Brooke"}, {"value": "Grace"}, {"value": "Reid"}, {"value": "Adrian"}, {"value": "Victoria"},
                  {"value": "Iris"}, {"value": "Logan"}, {"value": "Poppy"}, {"value": "Nora"}]},
-    {"key": "speed", "group": "voice", "type": "number", "label_fa": "سرعت", "min": 0.7, "max": 1.3, "step": 0.05},
+    {"key": "tts_speed", "group": "voice", "type": "number", "label_fa": "سرعت", "min": 0.7, "max": 1.3, "step": 0.05},
     {"key": "reduce_silence", "group": "voice", "type": "bool", "label_fa": "کم کردن سکوت"},
-    {"key": "base_tags", "group": "voice", "type": "text_list", "label_fa": "برچسب‌های لحن", "help_fa": "حداکثر ۲ برچسب، مثل [warm]"},
-    {"key": "turn_detection.mode", "group": "turn", "type": "enum", "label_fa": "روش",
+    {"key": "tts_clean", "group": "voice", "type": "bool", "label_fa": "پاک کردن متن پیش از خواندن", "help_fa": "علامت‌ها خوانده نمی‌شوند."},
+    {"key": "tts_numbers", "group": "voice", "type": "bool", "label_fa": "خواندن طبیعی عدد، ساعت و تاریخ"},
+    {"key": "human_speech", "group": "voice", "type": "bool", "label_fa": "گفتار انسانی"},
+    {"key": "tts_tags", "group": "voice", "type": "bool", "label_fa": "برچسب‌های لحن"},
+    {"key": "out_sr", "group": "voice", "type": "int", "label_fa": "نرخ نمونه‌برداری خروجی (هرتز)"},
+    {"key": "turn_mode", "group": "turn", "type": "enum", "label_fa": "روش",
      "options": [{"value": "soniox", "label_fa": "Soniox"}, {"value": "silero_smartturn", "label_fa": "Silero + Smart Turn"}]},
-    {"key": "turn_detection.soniox.max_endpoint_delay_ms", "group": "turn", "type": "int", "label_fa": "حداکثر تأخیر پایان (میلی‌ثانیه)",
-     "visible_if": {"key": "turn_detection.mode", "equals": "soniox"}},
-    {"key": "turn_detection.silero_smartturn.vad_stop_secs", "group": "turn", "type": "number", "label_fa": "سکوت پایان (ثانیه)",
-     "min": 0.0, "max": 2.0, "step": 0.05, "visible_if": {"key": "turn_detection.mode", "equals": "silero_smartturn"}},
-    {"key": "turn_detection.silero_smartturn.smart_turn", "group": "turn", "type": "bool", "label_fa": "Smart Turn",
-     "visible_if": {"key": "turn_detection.mode", "equals": "silero_smartturn"}},
-    {"key": "speech_style.formality", "group": "style", "type": "text", "label_fa": "رسمی بودن"},
-    {"key": "speech_style.prompt_style", "group": "style", "type": "text", "label_fa": "سبک دستور"},
-    {"key": "speech_style.number_style", "group": "style", "type": "text", "label_fa": "شکل خواندن عددها"},
-    {"key": "speech_style.max_sentences", "group": "style", "type": "int", "label_fa": "حداکثر جمله در هر پاسخ", "min": 1, "max": 6},
-    {"key": "speech_style.disclosure_line", "group": "style", "type": "text", "label_fa": "جملهٔ معرفی ایجنت"},
-    {"key": "phone_mode.enabled", "group": "phone", "type": "bool", "label_fa": "حالت تلفن (۸ کیلوهرتز)"},
-    {"key": "business_words", "group": "business", "type": "text_list", "label_fa": "واژه‌های کسب‌وکار"}
+    {"key": "endpoint_sensitivity", "group": "turn", "type": "number", "label_fa": "حساسیت پایان حرف", "min": -1, "max": 1, "step": 0.1,
+     "visible_if": {"key": "turn_mode", "equals": "soniox"}},
+    {"key": "max_endpoint_delay_ms", "group": "turn", "type": "int", "label_fa": "حداکثر تأخیر پایان (میلی‌ثانیه)", "min": 500, "max": 3000, "step": 100,
+     "visible_if": {"key": "turn_mode", "equals": "soniox"}},
+    {"key": "endpoint_latency_level", "group": "turn", "type": "int", "label_fa": "سطح تأخیر پایان", "min": 0, "max": 3,
+     "visible_if": {"key": "turn_mode", "equals": "soniox"}},
+    {"key": "vad_stop_secs", "group": "turn", "type": "number", "label_fa": "سکوت پایان (ثانیه)", "min": 0.2, "max": 2.0, "step": 0.05,
+     "visible_if": {"key": "turn_mode", "equals": "silero_smartturn"}},
+    {"key": "interruptions", "group": "turn", "type": "bool", "label_fa": "اجازهٔ قطع کردن حرف ایجنت"},
+    {"key": "stt_model", "group": "model", "type": "text", "label_fa": "مدل تبدیل گفتار به متن (STT)"},
+    {"key": "stt_terms", "group": "model", "type": "text_list", "label_fa": "واژه‌های کسب‌وکار برای STT"},
+    {"key": "llm_model", "group": "model", "type": "text", "label_fa": "مدل زبانی (LLM)"},
+    {"key": "temperature", "group": "model", "type": "number", "label_fa": "دما (Temperature)", "min": 0, "max": 2, "step": 0.1},
+    {"key": "max_tokens", "group": "model", "type": "int", "label_fa": "حداکثر توکن پاسخ", "min": 16, "max": 2048, "step": 16},
+    {"key": "system_prompt", "group": "prompt", "type": "textarea", "label_fa": "دستور ایجنت (System Prompt)"}
   ]
 }
 """
