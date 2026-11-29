@@ -59,6 +59,10 @@ jobs:
           retention-days: 30
           if-no-files-found: error
 
+      # Unit tests for the voice agent settings (this fork). Only these: upstream's own suite is not run here.
+      - name: Agent settings unit tests
+        run: ./gradlew testDebugUnitTest --tests 'com.baba.callvault.integrations.agent.*' --no-daemon
+
       # After the upload, so a lint finding never withholds a test APK. Upstream's own CI never runs
       # lintDebug and its code has errors of its own, so lint itself does not fail the job: the next
       # step fails it only for an error in a file this fork changed. Findings become annotations,

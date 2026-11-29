@@ -424,6 +424,11 @@ class AppPreferences(context: Context) {
         AVANEGAR_SIM_NUMBERS("avanegar_sim_numbers"),
         AVANEGAR_WIFI_ONLY("avanegar_wifi_only"),
         AVANEGAR_CONFIG_URL("avanegar_config_url"),
+
+        // --- Voice agent settings server (this fork) ---
+        AGENT_SERVER_URL("agent_server_url"),
+        AGENT_TOKEN("agent_token"),
+        AGENT_SCHEMA_CACHE("agent_schema_cache"),
         
         // --- Audio/Scrcpy Quality ---
         AUDIO_SOURCE("audio_source"),
@@ -1461,6 +1466,20 @@ class AppPreferences(context: Context) {
      */
     fun getAvanegarConfigUrl() = getString(Key.AVANEGAR_CONFIG_URL, "").orEmpty()
     fun setAvanegarConfigUrl(url: String) = setString(Key.AVANEGAR_CONFIG_URL, url.trim())
+
+    // --- Voice agent settings server (this fork) ---
+
+    /** Base URL of the voice agent's settings API (the Pipecat server the dashboard uses). */
+    fun getAgentServerUrl() = getString(Key.AGENT_SERVER_URL, "").orEmpty()
+    fun setAgentServerUrl(url: String) = setString(Key.AGENT_SERVER_URL, url.trim().trimEnd('/'))
+
+    /** Bearer token for that API. Not in [EXPORTABLE_KEYS], so a settings export never carries it. */
+    fun getAgentToken() = getString(Key.AGENT_TOKEN, "").orEmpty()
+    fun setAgentToken(token: String) = setString(Key.AGENT_TOKEN, token.trim())
+
+    /** The last schema the server sent, shown when the server cannot be reached. A cache, not a source. */
+    fun getAgentSchemaCache() = getString(Key.AGENT_SCHEMA_CACHE, null)
+    fun setAgentSchemaCache(json: String?) = setString(Key.AGENT_SCHEMA_CACHE, json)
 
     /** Gets the configured audio bitrate. */
     fun getAudioBitRate() = getInt(Key.AUDIO_BITRATE, DefaultsValue.AUDIO_BITRATE)

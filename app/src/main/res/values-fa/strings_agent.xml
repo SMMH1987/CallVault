@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="agent_section_title">ایجنت صوتی (منشی)</string>
+    <string name="agent_server_url_label">نشانی سرور ایجنت</string>
+    <string name="agent_server_url_hint">همان سروری که داشبورد وب از آن استفاده می‌کند. پروفایل‌ها آنجا نگه داشته می‌شوند، نه روی این گوشی.</string>
+    <string name="agent_token_label">توکن سرور ایجنت</string>
+    <string name="agent_open_editor_label">پروفایل‌ها و تنظیمات ایجنت</string>
+    <string name="agent_open_editor_value">مدل، صدا، سرعت، سناریو، تشخیص پایان حرف، سبک گفتار</string>
+    <string name="agent_needs_setup">اول نشانی و توکن سرور ایجنت را وارد کنید.</string>
+    <string name="agent_profiles_title">پروفایل‌های ایجنت</string>
+    <string name="agent_profiles_source_note">این‌ها همان پروفایل‌های داشبورد وب هستند. تغییر اینجا در داشبورد دیده می‌شود و برعکس.</string>
+    <string name="agent_close">بستن</string>
+    <string name="agent_back">برگشت</string>
+    <string name="agent_retry">دوباره</string>
+    <string name="agent_load_failed">به سرور ایجنت وصل نشد: %1$s</string>
+    <string name="agent_no_profiles">سرور هنوز پروفایلی ندارد.</string>
+    <string name="agent_new_profile">پروفایل تازه</string>
+    <string name="agent_active_badge">فعال</string>
+    <string name="agent_schema_cached">سرور فهرست تنظیمات را نمی‌فرستد؛ نسخهٔ ذخیره‌شده روی گوشی نشان داده می‌شود.</string>
+    <string name="agent_schema_builtin">سرور هنوز فهرست تنظیمات را نمی‌فرستد؛ فهرست داخلی اپ نشان داده می‌شود و ممکن است بعضی تنظیم‌ها نباشند.</string>
+    <string name="agent_profile_id_label">شناسهٔ پروفایل (حروف انگلیسی، عدد، - و _)</string>
+    <string name="agent_scenario_label">سناریو</string>
+    <string name="agent_custom_count">%1$d تنظیم دستی عوض شده (با ✎)</string>
+    <string name="agent_save">ذخیره روی سرور</string>
+    <string name="agent_make_active">استفاده برای تماس‌ها</string>
+    <string name="agent_saved">روی سرور ذخیره شد.</string>
+    <string name="agent_now_active">از این به بعد تماس‌ها با این پروفایل جواب داده می‌شوند.</string>
+    <string name="agent_invalid">بعضی مقدارها پذیرفته نشد. یادداشت‌های قرمز را ببینید.</string>
+    <string name="agent_save_failed">ذخیره نشد: %1$s</string>
+    <string name="agent_conflict_title">جای دیگری عوض شده</string>
+    <string name="agent_conflict_body">این پروفایل بعد از باز کردن شما، از داشبورد (یا گوشی دیگری) ذخیره شده است.</string>
+    <string name="agent_conflict_take_server">نسخهٔ سرور را نشان بده</string>
+    <string name="agent_conflict_keep_mine">تغییرهای من بماند</string>
+    <string name="agent_one_per_line">هر مورد در یک خط</string>
+</resources>
