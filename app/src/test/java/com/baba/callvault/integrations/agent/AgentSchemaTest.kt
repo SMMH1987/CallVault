@@ -21,12 +21,12 @@ class AgentSchemaTest {
 
     private val schema = AgentSchema.parse(AgentSchemaFallback.JSON)
 
-    // The profile shape of profiles-api-proposal.md, plus a key this build does not know.
+    // The live server's flat profile (2026-11-29), a nested block for the path tests, and a key this build does not know.
     private fun profile() = JSONObject(
         """
-        {"id":"tajegol_sales","name":"تاج گل · فروش","scenario":"sales","scenario_overrides":[],
-         "voice":"Reid","speed":1.05,"reduce_silence":false,
-         "turn_detection":{"mode":"soniox","soniox":{"max_endpoint_delay_ms":1500},"silero_smartturn":{"vad_stop_secs":0.2,"smart_turn":true}},
+        {"name":"tajegol_sales","scenario":"sales","scenario_overrides":[],
+         "voice":"Reid","tts_speed":1.05,"reduce_silence":false,"turn_mode":"soniox","max_endpoint_delay_ms":1500,"vad_stop_secs":0.2,
+         "turn_detection":{"mode":"soniox","soniox":{"max_endpoint_delay_ms":1500}},
          "future_setting":{"x":1},"updated_at":"2026-11-29T09:30:00Z"}
         """
     )
@@ -35,7 +35,7 @@ class AgentSchemaTest {
     fun builtInSchemaParsesEveryField() {
         assertTrue(schema.fields.size >= 15)
         assertTrue(schema.fields.none { it.type == AgentFieldType.UNKNOWN })
-        val speed = schema.fields.first { it.key == "speed" }
+        val speed = schema.fields.first { it.key == "tts_speed" }
         assertEquals(0.7, speed.min!!, 1e-9)
         assertEquals(1.3, speed.max!!, 1e-9)
     }
@@ -61,34 +61,34 @@ class AgentSchemaTest {
     @Test
     fun visibleIfHidesFieldsOfTheOtherTurnMode() {
         val p = profile()
-        val sonioxDelay = schema.fields.first { it.key == "turn_detection.soniox.max_endpoint_delay_ms" }
-        val vadStop = schema.fields.first { it.key == "turn_detection.silero_smartturn.vad_stop_secs" }
+        val sonioxDelay = schema.fields.first { it.key == "max_endpoint_delay_ms" }
+        val vadStop = schema.fields.first { it.key == "vad_stop_secs" }
         assertTrue(sonioxDelay.isVisible(p))
         assertFalse(vadStop.isVisible(p))
     }
 
     @Test
     fun editKeepsUnknownKeysAndRecordsTheOverride() {
-        val edited = AgentProfiles.edit(profile(), "speed", 1.1)
-        assertEquals(1.1, edited.getDouble("speed"), 1e-9)
+        val edited = AgentProfiles.edit(profile(), "tts_speed", 1.1)
+        assertEquals(1.1, edited.getDouble("tts_speed"), 1e-9)
         assertEquals(1, edited.getJSONObject("future_setting").getInt("x"))
-        assertEquals(setOf("speed"), AgentProfiles.overrides(edited))
+        assertEquals(setOf("tts_speed"), AgentProfiles.overrides(edited))
         // The original is not mutated: the editor relies on copies for Compose state.
-        assertEquals(1.05, profile().getDouble("speed"), 1e-9)
+        assertEquals(1.05, profile().getDouble("tts_speed"), 1e-9)
     }
 
     @Test
     fun applyingAScenarioFillsItsFieldsAndClearsOverrides() {
         val scenarios = AgentScenario.parseList(
-            """[{"id":"premium","label_fa":"لوکس","values":{"voice":"Adrian","speed":0.95,"turn_detection":{"mode":"silero_smartturn"}}}]"""
+            """[{"id":"premium","label_fa":"لوکس","values":{"voice":"Adrian","tts_speed":0.95,"turn_mode":"silero_smartturn"}}]"""
         )
-        val start = AgentProfiles.edit(profile(), "speed", 1.2)
+        val start = AgentProfiles.edit(profile(), "tts_speed", 1.2)
         val out = AgentProfiles.applyScenario(start, scenarios.single(), schema)
         assertEquals("Adrian", out.getString("voice"))
-        assertEquals(0.95, out.getDouble("speed"), 1e-9)
-        assertEquals("silero_smartturn", JsonPath.get(out, "turn_detection.mode"))
+        assertEquals(0.95, out.getDouble("tts_speed"), 1e-9)
+        assertEquals("silero_smartturn", out.getString("turn_mode"))
         // Untouched by the scenario: stays as it was.
-        assertEquals(1500, JsonPath.get(out, "turn_detection.soniox.max_endpoint_delay_ms"))
+        assertEquals(1500, out.getInt("max_endpoint_delay_ms"))
         assertEquals("premium", out.getString("scenario"))
         assertTrue(AgentProfiles.overrides(out).isEmpty())
         assertNotNull(out.optJSONObject("future_setting"))
@@ -105,7 +105,7 @@ class AgentSchemaTest {
 
     @Test
     fun validateMatchesTheServerLimits() {
-        val speed = schema.fields.first { it.key == "speed" }
+        val speed = schema.fields.first { it.key == "tts_speed" }
         assertNull(speed.validate(1.0))
         assertNotNull(speed.validate(1.5))
         val voice = schema.fields.first { it.key == "voice" }
@@ -119,5 +119,19 @@ class AgentSchemaTest {
         assertEquals(listOf("a"), a.map { it.id })
         val b = AgentProfileSummary.parseList("""{"profiles":[{"id":"b"}]}""")
         assertEquals("b", b.single().name)
+        // The live server keys profiles by name, and may list bare names.
+        assertEquals(listOf("sales", "support"),
+            AgentProfileSummary.parseList("""[{"name":"sales","updated_at":"x"},"support"]""").map { it.id })
+    }
+
+    @Test
+    fun scenariosCanComeInsideTheSchema() {
+        val s = AgentSchema.parse(
+            """{"version":1,"fields":[{"key":"tts_speed","type":"number"}],
+               "scenarios":[{"id":"sales","label_fa":"فروش","values":{"tts_speed":1.05}}]}"""
+        )
+        assertEquals(1, s.version)
+        assertEquals("sales", s.scenarios.single().id)
+        assertTrue(AgentSchema.parse(AgentSchemaFallback.JSON).scenarios.isEmpty())
     }
 }

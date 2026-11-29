@@ -22,6 +22,8 @@ data class AgentSchema(
     val version: Int,
     val groups: List<AgentGroup>,
     val fields: List<AgentField>,
+    /** Presets shipped inside the schema (`scenarios`); empty when the server serves them separately. */
+    val scenarios: List<AgentScenario> = emptyList(),
 ) {
     /** Fields in schema order, grouped by [AgentField.group]; groups the schema did not name come last. */
     fun fieldsByGroup(): List<Pair<AgentGroup, List<AgentField>>> {
@@ -41,7 +43,9 @@ data class AgentSchema(
                 AgentGroup(it.optString("key"), it.optString("label_fa").ifEmpty { it.optString("label", it.optString("key")) })
             }
             val fields = root.optJSONArray("fields").objects().mapNotNull { AgentField.parse(it) }
-            return AgentSchema(root.optInt("schema_version", 0), groups, fields)
+            val version = if (root.has("schema_version")) root.optInt("schema_version") else root.optInt("version", 0)
+            val scenarios = root.opt("scenarios")?.let { AgentScenario.parseList(it.toString()) }.orEmpty()
+            return AgentSchema(version, groups, fields, scenarios)
         }
     }
 }
@@ -133,14 +137,22 @@ data class AgentProfileSummary(val id: String, val name: String, val scenario: S
     companion object {
         fun parseList(json: String): List<AgentProfileSummary> {
             val trimmed = json.trim()
-            val arr = if (trimmed.startsWith("[")) JSONArray(trimmed) else JSONObject(trimmed).optJSONArray("profiles")
-            return arr.objects().map {
-                AgentProfileSummary(
-                    id = it.optString("id"),
-                    name = it.optString("name").ifEmpty { it.optString("id") },
-                    scenario = it.optString("scenario").ifEmpty { null },
-                    updatedAt = it.optString("updated_at").ifEmpty { null },
-                )
+            val arr = if (trimmed.startsWith("[")) JSONArray(trimmed) else JSONObject(trimmed).optJSONArray("profiles") ?: JSONArray()
+            // The live server keys profiles by name; a list may also be bare names.
+            return (0 until arr.length()).mapNotNull { i ->
+                when (val v = arr.opt(i)) {
+                    is String -> AgentProfileSummary(v, v, null, null)
+                    is JSONObject -> {
+                        val id = v.optString("id").ifEmpty { v.optString("name") }
+                        AgentProfileSummary(
+                            id = id,
+                            name = v.optString("name").ifEmpty { id },
+                            scenario = v.optString("scenario").ifEmpty { null },
+                            updatedAt = v.optString("updated_at").ifEmpty { null },
+                        )
+                    }
+                    else -> null
+                }
             }.filter { it.id.isNotEmpty() }
         }
     }
