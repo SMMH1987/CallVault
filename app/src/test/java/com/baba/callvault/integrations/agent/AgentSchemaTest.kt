@@ -15,13 +15,8 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
-import org.robolectric.annotation.Config
 
 /** The schema-driven agent settings: parsing, dotted paths, scenarios, and keeping unknown keys. */
-@RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35])
 class AgentSchemaTest {
 
     private val schema = AgentSchema.parse(AgentSchemaFallback.JSON)

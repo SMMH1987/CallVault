@@ -465,6 +465,9 @@ dependencies {
     // Virtual time for the few pieces that debounce: a note draft's save can be asserted without
     // sleeping through it. Same version as the runtime coroutines.
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.9.0")
+    // The real org.json for plain JVM tests (android.jar's copy is a stub there). The agent settings
+    // tests need only JSON, and Robolectric's app start loads native libraries the CI runner lacks.
+    testImplementation("org.json:json:20240303")
 
     // Instrumented tests — the only way to exercise the whisper.cpp JNI bridge, which a JVM unit
     // test cannot load. Deliberately minimal: runner + JUnit extensions, no UI-testing stack.
