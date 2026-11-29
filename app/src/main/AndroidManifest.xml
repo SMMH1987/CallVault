@@ -42,6 +42,8 @@
          forward incoming SMS from the bank senders the hub allows. Everything else is never read. -->
     <uses-permission android:name="android.permission.SEND_SMS" tools:ignore="SmsAndCallLogPolicy" />
     <uses-permission android:name="android.permission.RECEIVE_SMS" tools:ignore="SmsAndCallLogPolicy" />
+    <!-- SMS permissions imply telephony; the app still installs and records on phones without it. -->
+    <uses-feature android:name="android.hardware.telephony" android:required="false" />
 
     <!-- Recording Foreground Job -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" tools:ignore="ForegroundServicesPolicy" />
