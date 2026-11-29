@@ -573,6 +573,13 @@ fun SettingsContent(
                 )
             }
             item {
+                SmsGatewaySection(
+                    preferences = preferences,
+                    expanded = openSection == SECTION_SMS,
+                    onToggle = { onToggleSection(SECTION_SMS) },
+                )
+            }
+            item {
                 StorageSection(
                     preferences = preferences,
                     updateTrigger = updateTrigger,
@@ -732,6 +739,7 @@ private const val SECTION_RECORDING = "recording"
 private const val SECTION_STORAGE = "storage"
 private const val SECTION_AVANEGAR = "avanegar"
 private const val SECTION_AGENT = "agent"
+private const val SECTION_SMS = "sms"
 private const val SECTION_RETENTION = "retention"
 private const val SECTION_AUDIO = "audio"
 private const val SECTION_TRANSCRIPTION = "transcription"

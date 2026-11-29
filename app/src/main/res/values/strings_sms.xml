@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="MissingTranslation">
+    <string name="sms_section_title">SMS from this SIM</string>
+    <string name="sms_enable_label">Send the hub\'s SMS with this phone</string>
+    <string name="sms_enable_desc">Order, login-code and after-call messages queued on the hub go out from this SIM. Bank deposit SMS from allowed senders are forwarded.</string>
+    <string name="sms_needs_hub">Turn on the hub sync (device token hdv_…) first.</string>
+    <string name="sms_status_label">Status</string>
+    <string name="sms_status_no_permission">SMS permission missing. Tap to allow.</string>
+    <string name="sms_status_waiting">Waiting for the hub\'s settings…</string>
+    <string name="sms_status_hub_off">Turned off on the hub.</string>
+    <string name="sms_status_dry_run">Test mode: only test numbers. Sent today: %1$d of %2$d</string>
+    <string name="sms_status_live">Live. Sent today: %1$d of %2$d</string>
+    <string name="sms_rules_hint">At most 40 a day, 20 seconds apart, never marketing. Other incoming SMS are never read.</string>
+</resources>

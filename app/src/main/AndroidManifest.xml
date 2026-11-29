@@ -38,6 +38,10 @@
          They are both sends at around the same time, with something around 100-400ms between them, and the docs claim there is no specific order between them.
     -->
     <uses-permission android:name="android.permission.READ_CALL_LOG" tools:ignore="SmsAndCallLogPolicy" />
+    <!-- SIM gateway (off by default, see integrations/sms): send the hub's SMS with this SIM, and
+         forward incoming SMS from the bank senders the hub allows. Everything else is never read. -->
+    <uses-permission android:name="android.permission.SEND_SMS" tools:ignore="SmsAndCallLogPolicy" />
+    <uses-permission android:name="android.permission.RECEIVE_SMS" tools:ignore="SmsAndCallLogPolicy" />
 
     <!-- Recording Foreground Job -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" tools:ignore="ForegroundServicesPolicy" />
@@ -221,6 +225,21 @@
             android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.PHONE_STATE" />
+            </intent-filter>
+        </receiver>
+
+        <!-- SIM gateway: the radio's sent/delivered results for our own messages. Internal only. -->
+        <receiver
+            android:name=".integrations.sms.SmsResultReceiver"
+            android:exported="false" />
+
+        <!-- SIM gateway: incoming SMS. Only the system (BROADCAST_SMS) may send it. -->
+        <receiver
+            android:name=".integrations.sms.SmsInboundReceiver"
+            android:exported="true"
+            android:permission="android.permission.BROADCAST_SMS">
+            <intent-filter>
+                <action android:name="android.provider.Telephony.SMS_RECEIVED" />
             </intent-filter>
         </receiver>
 
