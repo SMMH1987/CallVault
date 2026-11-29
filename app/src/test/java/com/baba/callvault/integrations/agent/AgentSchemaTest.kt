@@ -115,8 +115,9 @@ class AgentSchemaTest {
 
     @Test
     fun profileListAcceptsBareArrayOrWrapped() {
-        val a = AgentProfileSummary.parseList("""[{"id":"a","name":"A"},{"name":"no id"}]""")
-        assertEquals(listOf("a"), a.map { it.id })
+        // A row with neither id nor name is dropped; a name alone is enough (the live server keys by name).
+        val a = AgentProfileSummary.parseList("""[{"id":"a","name":"A"},{"scenario":"x"},{"name":"only-name"}]""")
+        assertEquals(listOf("a", "only-name"), a.map { it.id })
         val b = AgentProfileSummary.parseList("""{"profiles":[{"id":"b"}]}""")
         assertEquals("b", b.single().name)
         // The live server keys profiles by name, and may list bare names.
