@@ -137,6 +137,9 @@ val onDeviceAi = providers.gradleProperty("onDeviceAi").map { it.toBoolean() }.o
 // change the ordinary `installDebug` loop, which deliberately reinstalls over the top.
 val isolateTestApp = providers.gradleProperty("isolateTestApp").isPresent
 
+/** Display name of the app (rename here only; icons live in res/mipmap-*). */
+val productName = "CallVault"
+
 android {
     namespace = "com.baba.callvault"
     compileSdk = 36
@@ -145,7 +148,9 @@ android {
     ndkVersion = "27.2.12479018"
 
     defaultConfig {
-        applicationId = "com.baba.callvault"
+        applicationId = "com.baba.callvault" // never change: phones would not accept the next APK as an update
+        // Product display name: the ONLY place to rename the app. The GPL notice in About keeps "CallVault".
+        resValue("string", "app_name", productName)
         minSdk = 30
         targetSdk = 36
         versionCode = ciVersionCode.get()
@@ -194,6 +199,24 @@ android {
         buildConfigField("String", "SCRCPY_VERSION", "\"$scrcpyVersion\"")
         buildConfigField("String", "SCRCPY_SERVER_SHA256", "\"$scrcpyServerSha256\"")
         buildConfigField("String", "SCRCPY_SERVER_ASSET_NAME", "\"$scrcpyServerAssetName\"")
+    }
+
+    // Two editions from one code base. "full" is the commercial app; "demo" carries only the
+    // modules marked demo in AppModule (the smart phone secretary) and installs beside it.
+    flavorDimensions += "edition"
+    productFlavors {
+        create("full") {
+            dimension = "edition"
+            isDefault = true
+            buildConfigField("String", "EDITION", "\"full\"")
+        }
+        create("demo") {
+            dimension = "edition"
+            applicationIdSuffix = ".demo"
+            versionNameSuffix = "-demo"
+            resValue("string", "app_name", "$productName Demo")
+            buildConfigField("String", "EDITION", "\"demo\"")
+        }
     }
     // Local release keystore (gitignored). This is the SAME key the published debug builds used
     // (cert c875ffd0…), preserved here so `assembleRelease` produces a NON-debuggable APK that
@@ -291,6 +314,7 @@ android {
 
     buildFeatures {
         compose = true
+        resValues = true // app_name comes from productName (resValue)
         // Required: the app and the shell-uid app_process daemon talk over the generated AIDL stubs
         // (IRecorderService, BinderContainer).
         aidl = true

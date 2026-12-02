@@ -57,6 +57,7 @@ internal object SmsGateway {
 
     /** The hub client when every local condition holds; the hub's own switch is checked by the workers. */
     fun client(context: Context): SmsHubClient? {
+        if (!com.baba.callvault.system.modules.FeatureFlags.isEnabled(com.baba.callvault.system.modules.AppModule.SMS_GATEWAY)) return null
         if (!AppPreferences(context).isSmsGatewayEnabled() || !Hub.isOn(context) || !hasPermissions(context)) return null
         val prefs = AppPreferences(context)
         return SmsHubClient(prefs.getAvanegarServerUrl(), prefs.getAvanegarDeviceKey())
