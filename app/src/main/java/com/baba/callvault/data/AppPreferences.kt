@@ -432,6 +432,8 @@ class AppPreferences(context: Context) {
 
         // --- SIM gateway (this fork): send the hub's SMS with this phone's SIM ---
         SMS_GATEWAY_ENABLED("sms_gateway_enabled"),
+        SECRETARY_AUDIO_ROUTE("secretary_audio_route"),
+        SECRETARY_VOICE("secretary_voice"),
         
         // --- Audio/Scrcpy Quality ---
         AUDIO_SOURCE("audio_source"),
@@ -1487,6 +1489,12 @@ class AppPreferences(context: Context) {
     /** SIM gateway switch. Off by default: sending SMS from the shop's SIM is opted into per phone. */
     fun isSmsGatewayEnabled() = getBoolean(Key.SMS_GATEWAY_ENABLED, false)
     fun setSmsGatewayEnabled(enabled: Boolean) = setBoolean(Key.SMS_GATEWAY_ENABLED, enabled)
+
+    /** Live secretary: where it hears and speaks (AudioRoute key) and this phone's voice choice (empty = hub default). */
+    fun getSecretaryAudioRoute() = getString(Key.SECRETARY_AUDIO_ROUTE, "speaker_test").orEmpty()
+    fun setSecretaryAudioRoute(key: String) = setString(Key.SECRETARY_AUDIO_ROUTE, key)
+    fun getSecretaryVoice() = getString(Key.SECRETARY_VOICE, "").orEmpty()
+    fun setSecretaryVoice(voice: String) = setString(Key.SECRETARY_VOICE, voice)
 
     /** Gets the configured audio bitrate. */
     fun getAudioBitRate() = getInt(Key.AUDIO_BITRATE, DefaultsValue.AUDIO_BITRATE)

@@ -1,0 +1,115 @@
+/*
+ * CallVault: FOSS call recording, self-contained over embedded ADB
+ *  Copyright (C) 2026-present The CallVault Authors
+ *  This software is licensed under the GNU General Public License v3 or later, with additional terms as permitted under Section 7.
+ *  The full license text is available in the LICENSE file at the root of this project.
+ *  This software is distributed WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+ */
+
+package com.baba.callvault.integrations.secretary
+
+import java.io.IOException
+import java.net.HttpURLConnection
+import java.net.URL
+import org.json.JSONObject
+
+/**
+ * The secretary part of the Hamdabir hub API (hub: hamdabir/api/secretary.py). Same device token
+ * as the call sync. The hub keeps the Soniox and language-model keys; the phone only gets Soniox
+ * keys that expire after one call.
+ */
+internal class SecretaryHubClient(baseUrl: String, private val token: String) {
+
+    private val base = baseUrl.trim().trimEnd('/')
+
+    data class SpeechKeys(val sttUrl: String, val sttModel: String, val sttKey: String, val languageHints: List<String>,
+                          val ttsUrl: String, val ttsModel: String, val ttsKey: String, val ttsLanguage: String,
+                          val voice: String?)
+
+    data class Session(val id: String, val say: String, val transferText: String, val goodbye: String,
+                       val maxTurns: Int, val speech: SpeechKeys?)
+
+    data class Voice(val id: String, val label: String, val gender: String?)
+
+    fun start(callRef: String, phone: String?, voice: String?): Session {
+        val body = JSONObject().put("call_ref", callRef)
+        if (!phone.isNullOrBlank()) body.put("phone", phone)
+        if (!voice.isNullOrBlank()) body.put("voice", voice)
+        return parseSession(JSONObject(request("POST", "/v1/secretary/sessions", body.toString())))
+    }
+
+    fun turn(sessionId: String, text: String): SecretaryEngine.Reply {
+        val j = JSONObject(request("POST", "/v1/secretary/sessions/$sessionId/turn", JSONObject().put("text", text).toString()))
+        return SecretaryEngine.Reply(j.optString("say"), j.optString("action", "transfer"), j.optBoolean("order_complete"))
+    }
+
+    fun takeover(sessionId: String) {
+        request("POST", "/v1/secretary/sessions/$sessionId/takeover", "{}")
+    }
+
+    fun end(sessionId: String, outcome: String?, talkSeconds: Int) {
+        val body = JSONObject().put("talk_seconds", talkSeconds)
+        if (outcome != null) body.put("outcome", outcome)
+        request("POST", "/v1/secretary/sessions/$sessionId/end", body.toString())
+    }
+
+    fun voices(): Pair<String?, List<Voice>> {
+        val j = JSONObject(request("GET", "/v1/secretary/voices"))
+        val arr = j.optJSONArray("voices")
+        val list = (0 until (arr?.length() ?: 0)).mapNotNull { i ->
+            val v = arr!!.optJSONObject(i) ?: return@mapNotNull null
+            val id = v.optString("id").takeIf { it.isNotBlank() } ?: return@mapNotNull null
+            Voice(id, v.optString("label", id), v.optString("gender").takeIf { it.isNotBlank() && it != "null" })
+        }
+        return j.optString("default").takeIf { it.isNotBlank() && it != "null" } to list
+    }
+
+    private fun request(method: String, path: String, body: String? = null): String {
+        val conn = (URL(base + path).openConnection() as HttpURLConnection).apply {
+            requestMethod = method
+            connectTimeout = 10_000
+            readTimeout = 25_000
+            setRequestProperty("Authorization", "Bearer $token")
+            setRequestProperty("Accept", "application/json")
+        }
+        try {
+            if (body != null) {
+                val bytes = body.toByteArray(Charsets.UTF_8)
+                conn.doOutput = true
+                conn.setRequestProperty("Content-Type", "application/json; charset=utf-8")
+                conn.setFixedLengthStreamingMode(bytes.size)
+                conn.outputStream.use { it.write(bytes) }
+            }
+            val code = conn.responseCode
+            val text = runCatching {
+                (if (code >= 400) conn.errorStream else conn.inputStream)?.bufferedReader()?.use { it.readText() }
+            }.getOrNull().orEmpty()
+            if (code !in 200..299) throw HubError(code, text.take(300))
+            return text
+        } finally {
+            conn.disconnect()
+        }
+    }
+
+    class HubError(val code: Int, val detail: String) : IOException("HTTP $code $detail")
+
+    companion object {
+        internal fun parseSession(j: JSONObject): Session {
+            val s = j.optJSONObject("soniox")
+            val speech = s?.let {
+                val stt = it.getJSONObject("stt")
+                val tts = it.getJSONObject("tts")
+                val hints = stt.optJSONArray("language_hints")
+                SpeechKeys(
+                    sttUrl = stt.getString("url"), sttModel = stt.getString("model"), sttKey = stt.getString("api_key"),
+                    languageHints = (0 until (hints?.length() ?: 0)).map { i -> hints!!.getString(i) }.ifEmpty { listOf("fa") },
+                    ttsUrl = tts.getString("url"), ttsModel = tts.getString("model"), ttsKey = tts.getString("api_key"),
+                    ttsLanguage = tts.optString("language", "fa"),
+                    voice = tts.optString("voice").takeIf { v -> v.isNotBlank() && v != "null" },
+                )
+            }
+            return Session(j.getString("id"), j.getString("say"), j.optString("transfer_message"),
+                j.optString("goodbye"), j.optInt("max_turns", 12), speech)
+        }
+    }
+}
