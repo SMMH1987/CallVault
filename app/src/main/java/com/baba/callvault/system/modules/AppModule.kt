@@ -24,7 +24,13 @@ enum class AppModule(val key: String, val demo: Boolean, val defaultOn: Boolean)
     HUB_SYNC("hub_sync", demo = false, defaultOn = true),
     QR_PAIRING("qr_pairing", demo = false, defaultOn = true),
     BANK_SMS("bank_sms", demo = false, defaultOn = false),
-    REMOTE_UPDATE("remote_update", demo = true, defaultOn = true);
+    REMOTE_UPDATE("remote_update", demo = true, defaultOn = true),
+
+    /** Recording notice before the secretary records and SMS opt-out; each part has its own switch in [ConsentConfig]. */
+    CONSENT("consent", demo = true, defaultOn = true),
+
+    /** Sends call-minute and SMS counts to the hub for per-company billing. */
+    USAGE("usage", demo = false, defaultOn = true);
 
     companion object {
         fun fromKey(key: String): AppModule? = entries.firstOrNull { it.key == key }

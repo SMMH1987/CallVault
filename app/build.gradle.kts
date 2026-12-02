@@ -137,6 +137,9 @@ val onDeviceAi = providers.gradleProperty("onDeviceAi").map { it.toBoolean() }.o
 // change the ordinary `installDebug` loop, which deliberately reinstalls over the top.
 val isolateTestApp = providers.gradleProperty("isolateTestApp").isPresent
 
+/** Display name of the app (rename here only; icons live in res/mipmap-*). */
+val productName = "CallVault"
+
 android {
     namespace = "com.baba.callvault"
     compileSdk = 36
@@ -145,7 +148,9 @@ android {
     ndkVersion = "27.2.12479018"
 
     defaultConfig {
-        applicationId = "com.baba.callvault"
+        applicationId = "com.baba.callvault" // never change: phones would not accept the next APK as an update
+        // Product display name: the ONLY place to rename the app. The GPL notice in About keeps "CallVault".
+        resValue("string", "app_name", productName)
         minSdk = 30
         targetSdk = 36
         versionCode = ciVersionCode.get()
@@ -209,6 +214,7 @@ android {
             dimension = "edition"
             applicationIdSuffix = ".demo"
             versionNameSuffix = "-demo"
+            resValue("string", "app_name", "$productName Demo")
             buildConfigField("String", "EDITION", "\"demo\"")
         }
     }
