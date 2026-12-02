@@ -314,6 +314,7 @@ android {
 
     buildFeatures {
         compose = true
+        resValues = true // app_name comes from productName (resValue)
         // Required: the app and the shell-uid app_process daemon talk over the generated AIDL stubs
         // (IRecorderService, BinderContainer).
         aidl = true
