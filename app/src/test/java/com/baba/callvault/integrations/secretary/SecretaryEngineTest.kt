@@ -17,7 +17,7 @@ import org.junit.Test
 class SecretaryEngineTest {
 
     private class Rig(replies: List<Reply?> = emptyList()) {
-        val replies = replies.toMutableList()
+        val queue = replies.toMutableList()
         val said = mutableListOf<String>()
         var pendingDone: ((String?) -> Unit)? = null
         var stops = 0
@@ -29,7 +29,7 @@ class SecretaryEngineTest {
 
         val engine = SecretaryEngine(
             brain = object : SecretaryEngine.Brain {
-                override fun turn(text: String): Reply { asked += text; return replies.removeAt(0) ?: error("hub down") }
+                override fun turn(text: String): Reply { asked += text; return queue.removeAt(0) ?: error("hub down") }
                 override fun takeover() { takeovers++ }
                 override fun end(outcome: String?, talkSeconds: Int) { ended += outcome }
             },
