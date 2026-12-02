@@ -42,7 +42,7 @@ jobs:
           echo "$DEBUG_KEYSTORE_B64" | base64 -d > ~/.android/debug.keystore
 
       - name: Build Debug APK
-        run: ./gradlew assembleDebug -PversionCode=${{ github.run_number }} -PciBuildNumber=${{ github.run_id }} --no-daemon
+        run: ./gradlew assembleFullDebug -PversionCode=${{ github.run_number }} -PciBuildNumber=${{ github.run_id }} --no-daemon
 
       # Hardware acceleration for the emulator (the runner exposes /dev/kvm).
       - name: Enable KVM

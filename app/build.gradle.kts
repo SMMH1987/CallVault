@@ -195,6 +195,23 @@ android {
         buildConfigField("String", "SCRCPY_SERVER_SHA256", "\"$scrcpyServerSha256\"")
         buildConfigField("String", "SCRCPY_SERVER_ASSET_NAME", "\"$scrcpyServerAssetName\"")
     }
+
+    // Two editions from one code base. "full" is the commercial app; "demo" carries only the
+    // modules marked demo in AppModule (the smart phone secretary) and installs beside it.
+    flavorDimensions += "edition"
+    productFlavors {
+        create("full") {
+            dimension = "edition"
+            isDefault = true
+            buildConfigField("String", "EDITION", "\"full\"")
+        }
+        create("demo") {
+            dimension = "edition"
+            applicationIdSuffix = ".demo"
+            versionNameSuffix = "-demo"
+            buildConfigField("String", "EDITION", "\"demo\"")
+        }
+    }
     // Local release keystore (gitignored). This is the SAME key the published debug builds used
     // (cert c875ffd0…), preserved here so `assembleRelease` produces a NON-debuggable APK that
     // existing installs can still update over in place. Guard/back this file up — losing it means

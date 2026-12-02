@@ -5,7 +5,7 @@ set -u
 PKG=com.baba.callvault
 OUT=emulator-report
 mkdir -p "$OUT"
-APK=$(ls app/build/outputs/apk/debug/*.apk | head -1)
+APK=$(ls app/build/outputs/apk/full/debug/*.apk | head -1)
 SUMMARY="$OUT/summary.md"
 FAILS=0
 n=0
