@@ -61,7 +61,7 @@ jobs:
 
       # Unit tests for this fork's own code (agent settings, SIM gateway). Upstream's own suite is not run here.
       - name: Fork unit tests (agent, SMS)
-        run: ./gradlew testFullDebugUnitTest --tests 'com.baba.callvault.system.modules.*' --tests 'com.baba.callvault.integrations.agent.*' --tests 'com.baba.callvault.integrations.sms.*' --no-daemon
+        run: ./gradlew testFullDebugUnitTest --tests 'com.baba.callvault.system.modules.*' --tests 'com.baba.callvault.integrations.secretary.*' --tests 'com.baba.callvault.integrations.agent.*' --tests 'com.baba.callvault.integrations.sms.*' --no-daemon
 
       # After the upload, so a lint finding never withholds a test APK. Upstream's own CI never runs
       # lintFullDebug and its code has errors of its own, so lint itself does not fail the job: the next
