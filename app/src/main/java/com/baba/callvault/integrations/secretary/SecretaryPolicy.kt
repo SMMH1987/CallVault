@@ -48,7 +48,31 @@ data class SecretaryConfig(
     val workHours: WorkHours = WorkHours.DEFAULT,
     /** Numbers the secretary must never answer (VIPs, family). Normalised digits. */
     val neverAnswer: Set<String> = emptySet()
-)
+) {
+    companion object {
+        /** Reads the agent profile's flat keys (same keys as the editor fields). Missing keys keep defaults. */
+        fun fromFlat(get: (String) -> Any?): SecretaryConfig {
+            fun b(k: String) = get(k)?.toString()?.toBooleanStrictOrNull() ?: false
+            fun i(k: String, d: Int) = get(k)?.toString()?.toDoubleOrNull()?.toInt() ?: d
+            fun t(k: String, d: LocalTime) = runCatching { LocalTime.parse(get(k).toString().trim()) }.getOrDefault(d)
+            val modes = ActivationMode.entries.filter { b("activate_" + it.key) }.toSet()
+            val never = when (val v = get("never_answer")) {
+                is Iterable<*> -> v.mapNotNull { it?.toString() }
+                is String -> v.split(',', '\n')
+                else -> emptyList()
+            }.map { it.trim() }.filter { it.isNotEmpty() }.toSet()
+            val d = WorkHours.DEFAULT
+            return SecretaryConfig(
+                enabled = b("secretary_enabled"),
+                modes = modes,
+                afterRings = i("after_rings", 4),
+                afterUnanswered = i("after_unanswered", 5),
+                workHours = d.copy(start = t("work_start", d.start), end = t("work_end", d.end)),
+                neverAnswer = never
+            )
+        }
+    }
+}
 
 /** What the phone knows at the moment a ring is evaluated. */
 data class CallContext(

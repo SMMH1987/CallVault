@@ -63,4 +63,20 @@ class SecretaryPolicyTest {
         s.handoverSpoken()
         assertEquals(TakeoverState.Owner.EMPLOYEE, s.owner)
     }
+
+    @Test fun reads_flat_profile_keys() {
+        val m = mapOf<String, Any?>("secretary_enabled" to true, "activate_after_unanswered" to "true", "after_unanswered" to 3.0,
+            "activate_off_hours" to true, "work_start" to "08:30", "work_end" to "17:00", "never_answer" to listOf("0912 000 0000", ""))
+        val c = SecretaryConfig.fromFlat { m[it] }
+        assertTrue(c.enabled)
+        assertEquals(setOf(ActivationMode.AFTER_UNANSWERED, ActivationMode.OFF_HOURS), c.modes)
+        assertEquals(3, c.afterUnanswered)
+        assertEquals(LocalTime.of(8, 30), c.workHours.start)
+        assertEquals(setOf("0912 000 0000"), c.neverAnswer)
+    }
+    @Test fun empty_profile_is_off() {
+        val c = SecretaryConfig.fromFlat { null }
+        assertFalse(c.enabled)
+        assertTrue(c.modes.isEmpty())
+    }
 }
