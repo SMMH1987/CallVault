@@ -33,7 +33,7 @@ import org.json.JSONObject
  * With --es voice 1 the customer speaks: each sentence is spoken once by Soniox (another voice),
  * kept in files/customer/ (the CI caches it, so it is made only once) and fed to the secretary's
  * real ears (Soniox speech-to-text); the secretary's real speech is recorded and turned back into
- * text to check it (round trip). Recordings: files/audio/*.wav.
+ * text to check it (round trip). Recordings: files/audio/ (WAV files).
  *
  * The result is written to files/secretary-e2e.json and logged under the tag SecretaryE2E.
  * With url and key, they are also saved as the app's hub settings, so the app screens show "connected".
