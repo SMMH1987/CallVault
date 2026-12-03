@@ -30,6 +30,11 @@ import org.json.JSONObject
  *   adb shell am broadcast -n <package>/com.baba.callvault.debug.SecretaryE2eReceiver \
  *     -a com.baba.callvault.debug.SECRETARY_E2E --es url https://hub --es key hdv_… --es lines "سلام|قیمت گل رز؟"
  *
+ * With --es voice 1 the customer speaks: each sentence is spoken once by Soniox (another voice),
+ * kept in files/customer/ (the CI caches it, so it is made only once) and fed to the secretary's
+ * real ears (Soniox speech-to-text); the secretary's real speech is recorded and turned back into
+ * text to check it (round trip). Recordings: files/audio/*.wav.
+ *
  * The result is written to files/secretary-e2e.json and logged under the tag SecretaryE2E.
  * With url and key, they are also saved as the app's hub settings, so the app screens show "connected".
  */
@@ -42,10 +47,12 @@ class SecretaryE2eReceiver : BroadcastReceiver() {
         intent.getStringExtra("key")?.takeIf { it.isNotBlank() }?.let { prefs.setAvanegarDeviceKey(it) }
         val lines = intent.getStringExtra("lines").orEmpty().split('|').map { it.trim() }.filter { it.isNotEmpty() }
         if (lines.isEmpty()) { Log.i(TAG, "settings saved; no lines to test"); return }
-        Thread({ run(app, prefs.getAvanegarServerUrl(), prefs.getAvanegarDeviceKey(), lines) }, "secretary-e2e").start()
+        val voice = intent.getStringExtra("voice") == "1"
+        File(app.filesDir, "secretary-e2e.json").delete()
+        Thread({ run(app, prefs.getAvanegarServerUrl(), prefs.getAvanegarDeviceKey(), lines, voice) }, "secretary-e2e").start()
     }
 
-    private fun run(app: Context, url: String, key: String, lines: List<String>) {
+    private fun run(app: Context, url: String, key: String, lines: List<String>, voice: Boolean) {
         val out = JSONObject().put("hub", url).put("started_at", System.currentTimeMillis())
         val turns = JSONArray()
         try {
@@ -53,6 +60,16 @@ class SecretaryE2eReceiver : BroadcastReceiver() {
             val t0 = System.currentTimeMillis()
             val session = hub.start("e2e-" + t0, null, null)
             out.put("session", session.id).put("speech_keys_from_hub", session.speech != null)
+            if (voice) {
+                val keys = session.speech ?: throw IllegalStateException("voice test: the hub gave no Soniox keys")
+                out.put("mode", "voice")
+                runVoice(app, hub, session, keys, lines, out, turns)
+                out.put("turns", turns)
+                File(app.filesDir, "secretary-e2e.json").writeText(out.toString(2))
+                Log.i(TAG, "RESULT " + out.toString())
+                return
+            }
+            out.put("mode", "text")
             val loop = Executors.newSingleThreadExecutor()
             val io = Executors.newCachedThreadPool()
             val spoken = java.util.concurrent.LinkedBlockingQueue<String>()
@@ -97,6 +114,91 @@ class SecretaryE2eReceiver : BroadcastReceiver() {
         out.put("turns", turns)
         File(app.filesDir, "secretary-e2e.json").writeText(out.toString(2))
         Log.i(TAG, "RESULT " + out.toString())
+    }
+
+    private fun runVoice(app: Context, hub: SecretaryHubClient, session: SecretaryHubClient.Session,
+                         keys: SecretaryHubClient.SpeechKeys, lines: List<String>, out: JSONObject, turns: JSONArray) {
+        val cache = File(app.filesDir, "customer").apply { mkdirs() }
+        val audio = File(app.filesDir, "audio").apply { mkdirs(); listFiles()?.forEach { it.delete() } }
+        val custVoice = runCatching { hub.voices().second.map { it.id }.firstOrNull { it != keys.voice } }.getOrNull()
+        out.put("customer_voice", custVoice ?: "default").put("secretary_voice", keys.voice ?: "default")
+        val feed = PcmFeed()
+        val tape = PcmTape(app)
+        val loop = Executors.newSingleThreadExecutor()
+        val io = Executors.newCachedThreadPool()
+        val said = java.util.Collections.synchronizedList(mutableListOf<String>())
+        val spoken = java.util.concurrent.LinkedBlockingQueue<String>()
+        val heard = java.util.Collections.synchronizedList(mutableListOf<String>())
+        val engineRef = java.util.concurrent.atomic.AtomicReference<SecretaryEngine>()
+        val ears = SonioxEars(keys, feed,
+            onPartial = { t -> loop.execute { engineRef.get()?.onPartial(t) } },
+            onFinal = { t -> heard.add(t); loop.execute { engineRef.get()?.onFinal(t) } },
+            onError = { m -> out.put("stt_error", m) })
+        val brain = object : SecretaryEngine.Brain {
+            override fun turn(text: String): SecretaryEngine.Reply {
+                val s = System.currentTimeMillis()
+                return hub.turn(session.id, text).also {
+                    turns.put(JSONObject().put("customer", text).put("agent", it.say).put("action", it.action)
+                        .put("order_complete", it.orderComplete).put("ms", System.currentTimeMillis() - s))
+                }
+            }
+            override fun takeover() = hub.takeover(session.id)
+            override fun end(outcome: String?, talkSeconds: Int) = hub.end(session.id, outcome, talkSeconds)
+        }
+        val real = SonioxMouth(keys, tape)
+        val mouth = object : SecretaryEngine.Mouth {
+            override fun say(text: String, onDone: (String?) -> Unit) {
+                said.add(text)
+                real.say(text) { err -> onDone(err); spoken.add(err ?: "") }
+            }
+            override fun stop() = real.stop()
+        }
+        val e = SecretaryEngine(brain, mouth, ears,
+            SecretaryEngine.Config(transferText = session.transferText.ifBlank { "شما را به همکارم وصل می‌کنم." }, silenceMs = 60_000),
+            post = { loop.execute(it) }, background = { io.execute(it) }, clock = { System.currentTimeMillis() },
+            onState = { })
+        engineRef.set(e)
+        loop.execute { e.start(session.say) }
+        out.put("greeting", session.say)
+        if (spoken.poll(40, TimeUnit.SECONDS) == null) out.put("error", "greeting was not spoken within 40 s")
+        val customer = JSONArray()
+        var made = 0
+        for ((i, line) in lines.withIndex()) {
+            if (out.has("error") || state(loop) { e.current.phase.finished }) break
+            val name = java.security.MessageDigest.getInstance("SHA-1")
+                .digest("${custVoice ?: "default"}|$line".toByteArray()).joinToString("") { "%02x".format(it) }.take(16)
+            val f = File(cache, "$name.pcm")
+            if (!f.exists() || f.length() == 0L) { f.writeBytes(SyntheticVoice.speak(keys, line, custVoice, 16_000)); made++ }
+            val pcm = f.readBytes()
+            SyntheticVoice.wav(File(audio, "%02d-customer.wav".format(i * 2 + 1)), pcm, 16_000)
+            val before = heard.size
+            feed.push(pcm)
+            if (spoken.poll(90, TimeUnit.SECONDS) == null) { out.put("error", "no spoken answer within 90 s to: $line"); break }
+            val got = heard.drop(before).joinToString(" ")
+            customer.put(JSONObject().put("said", line).put("heard", got).put("likeness", SyntheticVoice.likeness(line, got)))
+        }
+        out.put("customer_audio_made_now", made).put("customer_audio_from_cache", lines.size - made)
+        loop.execute { if (!e.current.phase.finished) e.hangup() }
+        Thread.sleep(1500)
+        val st = state(loop) { e.current }
+        out.put("phase", st.phase.name).put("outcome", st.outcome).put("engine_error", st.error)
+        ears.stop()
+        // Round trip: what the secretary actually said, back to text.
+        val trip = JSONArray()
+        val utter = synchronized(tape) { tape.utterances.map { it.toByteArray() } }
+        utter.forEachIndexed { i, pcm ->
+            SyntheticVoice.wav(File(audio, "%02d-secretary.wav".format(i * 2)), pcm, tape.sampleRate)
+            if (pcm.isEmpty()) return@forEachIndexed
+            val back = runCatching { SyntheticVoice.hear(keys, pcm, tape.sampleRate) }.getOrElse { "(STT error: ${it.message})" }
+            val meant = said.getOrNull(i).orEmpty()
+            trip.put(JSONObject().put("meant", meant).put("heard_back", back).put("likeness", SyntheticVoice.likeness(meant, back))
+                .put("seconds", pcm.size / 2.0 / tape.sampleRate))
+        }
+        out.put("customer_recognition", customer).put("secretary_round_trip", trip)
+        fun avg(a: JSONArray) = if (a.length() == 0) 0.0 else (0 until a.length()).sumOf { a.getJSONObject(it).getDouble("likeness") } / a.length()
+        out.put("customer_likeness_avg", avg(customer)).put("secretary_likeness_avg", avg(trip))
+        out.put("ok", !out.has("error") && !out.has("stt_error") && turns.length() > 0 && avg(customer) >= 0.6 && avg(trip) >= 0.6)
+        loop.shutdown(); io.shutdown()
     }
 
     private fun <T> state(loop: java.util.concurrent.ExecutorService, read: () -> T): T =

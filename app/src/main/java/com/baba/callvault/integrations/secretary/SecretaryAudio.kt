@@ -42,12 +42,12 @@ enum class AudioRoute(val key: String, val inCall: Boolean, val ttsSampleRate: I
 }
 
 /** 16 kHz mono 16-bit PCM from the chosen source, for speech-to-text. */
-internal class AudioCapture(private val route: AudioRoute) {
+internal open class AudioCapture(private val route: AudioRoute) {   // open: the debug emulator test feeds synthetic speech
     val sampleRate = 16_000
     private var record: AudioRecord? = null
 
     @SuppressLint("MissingPermission") // RECORD_AUDIO is requested by the screen before start
-    fun open() {
+    open fun open() {
         val source = when (route) {
             AudioRoute.SPEAKER_TEST -> MediaRecorder.AudioSource.VOICE_COMMUNICATION   // echo-cancelled mic
             AudioRoute.IN_CALL_DIRECT -> MediaRecorder.AudioSource.VOICE_DOWNLINK
@@ -73,23 +73,23 @@ internal class AudioCapture(private val route: AudioRoute) {
     }.trim()
 
     /** Blocking read of up to [buf].size bytes; returns bytes read, or -1 when closed. */
-    fun read(buf: ByteArray): Int = record?.read(buf, 0, buf.size) ?: -1
+    open fun read(buf: ByteArray): Int = record?.read(buf, 0, buf.size) ?: -1
 
-    fun close() {
+    open fun close() {
         record?.let { runCatching { it.stop() }; it.release() }
         record = null
     }
 }
 
 /** Plays the secretary's PCM (16-bit mono) where [route] says. */
-internal class AudioPlayback(private val context: Context, private val route: AudioRoute) {
+internal open class AudioPlayback(private val context: Context, private val route: AudioRoute) {   // open: the debug test records instead
     val sampleRate = route.ttsSampleRate
     private var track: AudioTrack? = null
     private var framesWritten = 0L
     private val audio = context.getSystemService(AudioManager::class.java)
 
     @Synchronized
-    fun begin() {
+    open fun begin() {
         if (track == null) {
             val usage = if (route.inCall) AudioAttributes.USAGE_VOICE_COMMUNICATION else AudioAttributes.USAGE_MEDIA
             val min = AudioTrack.getMinBufferSize(sampleRate, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT)
@@ -113,14 +113,14 @@ internal class AudioPlayback(private val context: Context, private val route: Au
     }
 
     @Synchronized
-    fun write(pcm: ByteArray) {
+    open fun write(pcm: ByteArray) {
         val t = track ?: return
         t.write(pcm, 0, pcm.size)
         framesWritten += pcm.size / 2
     }
 
     /** Waits (max [timeoutMs]) until everything written has been played. */
-    fun drain(timeoutMs: Long = 30_000) {
+    open fun drain(timeoutMs: Long = 30_000) {
         val until = SystemClock.elapsedRealtime() + timeoutMs
         while (SystemClock.elapsedRealtime() < until) {
             val t = synchronized(this) { track } ?: return
@@ -132,13 +132,13 @@ internal class AudioPlayback(private val context: Context, private val route: Au
 
     /** Barge-in: drop what is queued, at once. */
     @Synchronized
-    fun stopNow() {
+    open fun stopNow() {
         track?.let { runCatching { it.pause(); it.flush() } }
         framesWritten = 0
     }
 
     @Synchronized
-    fun close() {
+    open fun close() {
         track?.let { runCatching { it.stop() }; it.release() }
         track = null
         if (route == AudioRoute.IN_CALL_SPEAKERPHONE) speakerphone(false)

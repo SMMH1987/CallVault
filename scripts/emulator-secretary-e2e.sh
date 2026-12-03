@@ -1,12 +1,15 @@
 #!/usr/bin/env bash
 # End-to-end test of the live secretary on an Android emulator, both editions (full and demo).
 # Run by .github/workflows/secretary-e2e.yml inside android-emulator-runner. Needs HUB_URL and
-# DEVICE_KEY in the environment. The customer's sentences are sent as text (an emulator has no
-# microphone); the app's real conversation loop talks to the real hub and its language model.
+# DEVICE_KEY in the environment. Voice mode: a synthetic customer (Soniox TTS, another voice) is fed
+# into the secretary's real ears as a fake microphone; the secretary's voice is recorded and turned
+# back into text. The customer audio is made ONCE and cached in test-audio/ (GitHub cache), so later
+# runs reuse it; only the secretary's own answer and its STT are spent each run.
 # Writes emulator-report/ (summary.md, per-edition JSON, screenshots, logcat). Exit code 1 on failure.
 set -u
 OUT=emulator-report
-mkdir -p "$OUT"
+CACHE=test-audio
+mkdir -p "$OUT" "$CACHE"
 SUMMARY="$OUT/summary.md"
 LINES='سلام، وقت بخیر|قیمت گل رز شاخه‌ای چنده؟|ده شاخه می‌خوام برای فردا، به نام رضایی|ممنون، خداحافظ'
 FAILS=0
@@ -34,17 +37,31 @@ for FLAVOR in full demo; do
   adb install -r -g "$APK" > "$OUT/install-$FLAVOR.txt" 2>&1 || { echo "❌ install failed" >> "$SUMMARY"; FAILS=$((FAILS+1)); echo "::endgroup::"; continue; }
   adb shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1 > /dev/null 2>&1
   sleep 8; shot "$FLAVOR-launch"
-  adb shell "am broadcast -n $PKG/com.baba.callvault.debug.SecretaryE2eReceiver -a com.baba.callvault.debug.SECRETARY_E2E --es url '$HUB_URL' --es key '$DEVICE_KEY' --es lines '$LINES'" > /dev/null
+  # cached customer audio in (made once, reused)
+  adb shell run-as "$PKG" mkdir -p files/customer
+  for f in "$CACHE"/*.pcm; do
+    [ -f "$f" ] || continue
+    adb exec-in run-as "$PKG" sh -c "cat > files/customer/$(basename "$f")" < "$f"
+  done
+  adb shell "am broadcast -n $PKG/com.baba.callvault.debug.SecretaryE2eReceiver -a com.baba.callvault.debug.SECRETARY_E2E --es url '$HUB_URL' --es key '$DEVICE_KEY' --es lines '$LINES' --es voice 1" > /dev/null
   RES=""
-  for i in $(seq 1 60); do       # up to 2 minutes for greeting + 4 answers
+  for i in $(seq 1 180); do      # up to 6 minutes: real-time speech both ways
     sleep 2
     RES=$(adb shell run-as "$PKG" cat files/secretary-e2e.json 2>/dev/null | tr -d '\r')
     [ -n "$RES" ] && break
   done
   echo "$RES" > "$OUT/secretary-$FLAVOR.json"
+  # customer audio back to the cache; recordings into the report
+  for f in $(adb shell run-as "$PKG" ls files/customer 2>/dev/null | tr -d '\r'); do
+    [ -f "$CACHE/$f" ] || adb exec-out run-as "$PKG" cat "files/customer/$f" > "$CACHE/$f"
+  done
+  mkdir -p "$OUT/audio-$FLAVOR"
+  for f in $(adb shell run-as "$PKG" ls files/audio 2>/dev/null | tr -d '\r'); do
+    adb exec-out run-as "$PKG" cat "files/audio/$f" > "$OUT/audio-$FLAVOR/$f"
+  done
   adb shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1 > /dev/null 2>&1; sleep 3; shot "$FLAVOR-after"
   if [ -z "$RES" ]; then
-    echo "❌ no result within 2 minutes (see logcat, tag SecretaryE2E)" >> "$SUMMARY"; FAILS=$((FAILS+1))
+    echo "❌ no result within 6 minutes (see logcat, tag SecretaryE2E)" >> "$SUMMARY"; FAILS=$((FAILS+1))
   else
     python3 - "$OUT/secretary-$FLAVOR.json" >> "$SUMMARY" <<'PY' || FAILS=$((FAILS+1))
 import json, sys
@@ -52,6 +69,9 @@ d = json.load(open(sys.argv[1], encoding="utf-8"))
 ok = d.get("ok") is True
 print(("✅ passed" if ok else "❌ failed") + f" · session `{d.get('session', '-')}` · end: {d.get('phase', '-')} / {d.get('outcome', '-')}"
       + f" · speech keys from hub: {'yes' if d.get('speech_keys_from_hub') else 'no'}")
+if "customer_likeness_avg" in d:
+    print(f"\nVoice: customer heard correctly {d.get('customer_likeness_avg', 0):.0%} · secretary voice round trip {d.get('secretary_likeness_avg', 0):.0%}"
+          + f" (pass ≥ 60%) · customer audio made now {d.get('customer_audio_made_now', 0)}, from cache {d.get('customer_audio_from_cache', 0)}")
 if d.get("error"): print(f"\nError: `{d['error']}`")
 print("\n| Who | Text | Action | Time |\n|---|---|---|---|")
 print(f"| Secretary | {d.get('greeting') or '-'} | greeting | |")
