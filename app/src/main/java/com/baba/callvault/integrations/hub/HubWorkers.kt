@@ -32,6 +32,7 @@ import androidx.work.WorkerParameters
 import androidx.work.workDataOf
 import com.baba.callvault.data.AppPreferences
 import com.baba.callvault.system.interop.MetadataSidecar
+import com.baba.callvault.integrations.sms.SimSlots
 import com.baba.callvault.utils.AppLogger
 import java.io.IOException
 import java.security.MessageDigest
@@ -130,10 +131,11 @@ class HubCallLogWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker
         private fun readRows(context: Context, afterId: Long): List<Pair<Long, HubClient.CallRow>> {
             val since = if (afterId < 0) System.currentTimeMillis() - TimeUnit.DAYS.toMillis(FIRST_RUN_DAYS) else 0L
             val out = mutableListOf<Pair<Long, HubClient.CallRow>>()
+            val sims = SimSlots.active(context)
             context.contentResolver.query(
                 CallLog.Calls.CONTENT_URI,
                 arrayOf(CallLog.Calls._ID, CallLog.Calls.NUMBER, CallLog.Calls.CACHED_NAME, CallLog.Calls.TYPE,
-                    CallLog.Calls.DATE, CallLog.Calls.DURATION),
+                    CallLog.Calls.DATE, CallLog.Calls.DURATION, CallLog.Calls.PHONE_ACCOUNT_ID),
                 "${CallLog.Calls._ID} > ? AND ${CallLog.Calls.DATE} >= ?",
                 arrayOf(afterId.toString(), since.toString()),
                 "${CallLog.Calls._ID} ASC",
@@ -142,20 +144,22 @@ class HubCallLogWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker
                     val id = c.getLong(0)
                     val number = c.getString(1).orEmpty()
                     if (number.isBlank()) continue
-                    out += id to rowFor(id, number, c.getString(2), c.getInt(3), c.getLong(4), c.getInt(5))
+                    out += id to rowFor(id, number, c.getString(2), c.getInt(3), c.getLong(4), c.getInt(5),
+                        SimSlots.match(c.getString(6), sims))
                 }
             }
             return out
         }
 
-        internal fun rowFor(id: Long, number: String, name: String?, type: Int, date: Long, duration: Int): HubClient.CallRow {
+        internal fun rowFor(id: Long, number: String, name: String?, type: Int, date: Long, duration: Int,
+                            simSlot: Int? = null): HubClient.CallRow {
             val (direction, outcome) = when (type) {
                 CallLog.Calls.OUTGOING_TYPE -> "out" to (if (duration > 0) "answered" else "no_answer")
                 CallLog.Calls.MISSED_TYPE, CallLog.Calls.VOICEMAIL_TYPE -> "in" to "missed"
                 CallLog.Calls.REJECTED_TYPE, CallLog.Calls.BLOCKED_TYPE -> "in" to "rejected"
                 else -> "in" to (if (duration > 0) "answered" else "missed")
             }
-            return HubClient.CallRow("log-$id", direction, outcome, number, name?.ifBlank { null }, null,
+            return HubClient.CallRow("log-$id", direction, outcome, number, name?.ifBlank { null }, simSlot,
                 Hub.isoTime(date), 0, duration)
         }
 
@@ -169,14 +173,15 @@ class HubCallLogWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker
             context.contentResolver.query(
                 CallLog.Calls.CONTENT_URI,
                 arrayOf(CallLog.Calls._ID, CallLog.Calls.NUMBER, CallLog.Calls.CACHED_NAME, CallLog.Calls.TYPE,
-                    CallLog.Calls.DATE, CallLog.Calls.DURATION),
+                    CallLog.Calls.DATE, CallLog.Calls.DURATION, CallLog.Calls.PHONE_ACCOUNT_ID),
                 "${CallLog.Calls.DATE} BETWEEN ? AND ?",
                 arrayOf((startMs - window).toString(), (startMs + window).toString()),
                 "${CallLog.Calls.DATE} DESC",
             )?.use { c ->
                 while (c.moveToNext()) {
                     if (Hub.phoneKey(c.getString(1)) == key) {
-                        return rowFor(c.getLong(0), c.getString(1), c.getString(2), c.getInt(3), c.getLong(4), c.getInt(5))
+                        return rowFor(c.getLong(0), c.getString(1), c.getString(2), c.getInt(3), c.getLong(4), c.getInt(5),
+                            SimSlots.slotForAccount(context, c.getString(6)))
                     }
                 }
             }
@@ -235,7 +240,13 @@ class HubUploadWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(
                     Result.success()
                 }
                 is HubClient.UploadResult.Retry -> { AppLogger.w(TAG, "'$name': ${result.reason}"); Result.retry() }
-                is HubClient.UploadResult.Rejected -> { AppLogger.e(TAG, "'$name' refused: ${result.reason}"); Result.failure() }
+                is HubClient.UploadResult.Rejected -> {
+                    // 409 "personal call": a call on a personal SIM or with a private number; the hub
+                    // keeps no audio of it by design, so this is the expected end, not an error.
+                    if (result.reason.contains("personal")) AppLogger.i(TAG, "'$name' is a personal call; audio stays on the phone")
+                    else AppLogger.e(TAG, "'$name' refused: ${result.reason}")
+                    Result.failure()
+                }
             }
         } catch (e: IOException) {
             AppLogger.w(TAG, "Hub unreachable for '$name': ${e.message}")

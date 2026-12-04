@@ -246,31 +246,35 @@ class SmsResultReceiver : BroadcastReceiver() {
 }
 
 /**
- * Incoming SMS. Only senders on the hub's allow-list (the bank's deposit messages) are kept and
- * forwarded; every other message stays private on the phone and is never read further.
+ * Incoming SMS. Forwarded only when (a) the sender is on the hub's allow-list (the bank's deposit
+ * messages), or (b) customer SMS is on and a customer's mobile wrote to a WORK SIM and is not a
+ * private number. Everything else stays private on the phone and is never read further.
  */
 class SmsInboundReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action != Telephony.Sms.Intents.SMS_RECEIVED_ACTION) return
         if (!AppPreferences(context).isSmsGatewayEnabled()) return
         val config = SmsStore(context).config() ?: return
-        if (!config.enabled || config.inboundSenders.isEmpty()) return
         val messages = Telephony.Sms.Intents.getMessagesFromIntent(intent) ?: return
         val sender = messages.firstOrNull()?.displayOriginatingAddress
-        if (!SmsRules.isAllowedSender(sender, config.inboundSenders)) return
+        val subId = intent.getIntExtra("subscription", SubscriptionManager.INVALID_SUBSCRIPTION_ID)
+        val slot = SimSlots.slotForSubscription(context, subId)
+        val kind = SmsRules.classifyInbound(sender, slot, config)
+        if (kind == SmsRules.Inbound.Keep) return
         val body = messages.joinToString("") { it.displayMessageBody.orEmpty() }
         val receivedAt = messages.firstOrNull()?.timestampMillis ?: System.currentTimeMillis()
-        val subId = intent.getIntExtra("subscription", SubscriptionManager.INVALID_SUBSCRIPTION_ID)
         SmsStore(context).queueInbound(
             JSONObject()
                 .put("sender", sender)
                 .put("body", body)
                 .put("received_at", Hub.isoTime(receivedAt))
                 .put("subscription_id", subId)
+                .put("sim_slot", slot ?: JSONObject.NULL)
                 // Stable per message, so the hub can drop a duplicate if the phone sends it twice.
                 .put("device_sms_id", "in-$receivedAt-${(sender + body).hashCode()}")
         )
         SmsGateway.flushReports(context)
-        AppLogger.i(SmsGateway.TAG, "Forwarding an SMS from an allowed sender")
+        AppLogger.i(SmsGateway.TAG, if (kind == SmsRules.Inbound.Bank) "Forwarding a bank SMS" else "Forwarding a customer SMS to the inbox")
     }
 }
+
