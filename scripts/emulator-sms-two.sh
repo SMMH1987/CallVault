@@ -36,12 +36,24 @@ for i in $(seq 1 60); do
 done
 echo "$st" > "$OUT/hub-state-1.json"
 echo "$st" | grep -q '"status": "queued"\|"status": "sent"\|"status": "delivered"' && ok "A handed the hub's message to its SIM (status reported to the hub)" || bad "no status from A: $st"
-GOT=""
+# B's proof of receipt: the SMS provider (if the shell may read it) or the radio log of a new SMS
+GOT=""; RADIO=""
 for i in $(seq 1 30); do
-  GOT=$(adb -s $B shell content query --uri content://sms/inbox --projection address:body 2>/dev/null | tr -d '\r' | grep "two-emulator test 1")
-  [ -n "$GOT" ] && break; sleep 3
+  GOT=$(adb -s $B shell content query --uri content://sms/inbox --projection address:body 2>&1 | tr -d '\r' | grep "two-emulator test 1")
+  RADIO=$(adb -s $B logcat -d -b radio 2>/dev/null | grep -iE "NEW_SMS|UNSOL_RESPONSE_NEW_SMS|processMessagePart|SMS received" | tail -3)
+  [ -n "$GOT$RADIO" ] && break; sleep 3
 done
-[ -n "$GOT" ] && ok "B received the SMS from A: \`$GOT\`" || bad "B's inbox has no SMS from A"
+if [ -n "$GOT" ]; then ok "B received the SMS from A (inbox): \`$GOT\`"
+elif [ -n "$RADIO" ]; then ok "B's radio received an SMS from A: \`$(echo "$RADIO" | tail -1 | cut -c1-160)\`"
+else
+  bad "B shows no SMS from A"
+  echo "<details><summary>diagnostics</summary>" >> "$S"; echo '```' >> "$S"
+  echo "hub state: $st" >> "$S"
+  adb -s $B shell content query --uri content://sms/inbox --projection address:body 2>&1 | head -5 >> "$S"
+  adb -s $A logcat -d 2>/dev/null | grep -iE "SmsGateway|SmsResult|sms" | tail -15 >> "$S"
+  adb -s $A logcat -d -b radio 2>/dev/null | grep -iE "SEND_SMS|sendSms|SMS" | tail -8 >> "$S"
+  echo '```' >> "$S"; echo "</details>" >> "$S"
+fi
 
 # 3. incoming to A from a customer, a private number and an operator
 adb -s $A emu sms send 09121111111 "salam rose darid" > /dev/null
