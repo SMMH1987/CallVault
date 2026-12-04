@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sms_section_title">پیامک با سیم‌کارت این گوشی</string>
+    <string name="sms_enable_label">پیامک‌های سرور همدبیر را با این گوشی بفرست</string>
+    <string name="sms_enable_desc">پیامک سفارش، کد ورود و بعد از تماس که روی سرور در صف است، از این سیم‌کارت فرستاده می‌شود. پیامک واریز از فرستنده‌های مجاز بانک هم به سرور می‌رود.</string>
+    <string name="sms_needs_hub">اول همگام‌سازی با سرور همدبیر (توکن دستگاه hdv_…) را روشن کنید.</string>
+    <string name="sms_status_label">وضعیت</string>
+    <string name="sms_status_no_permission">دسترسی پیامک داده نشده. بزنید تا اجازه بدهید.</string>
+    <string name="sms_status_waiting">منتظر تنظیمات سرور…</string>
+    <string name="sms_status_hub_off">روی سرور خاموش است.</string>
+    <string name="sms_status_dry_run">حالت آزمایشی: فقط شماره‌های آزمایشی. ارسال امروز: %1$d از %2$d</string>
+    <string name="sms_status_live">فعال. ارسال امروز: %1$d از %2$d</string>
+    <string name="sms_rules_hint">حداکثر ۴۰ در روز، با ۲۰ ثانیه فاصله، هرگز تبلیغاتی. پیامک‌های دیگر هرگز خوانده نمی‌شوند.</string>
+</resources>

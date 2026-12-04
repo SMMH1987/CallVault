@@ -49,27 +49,27 @@ jobs:
           echo "$DEBUG_KEYSTORE_B64" | base64 -d > ~/.android/debug.keystore
 
       - name: Build Debug APK
-        run: ./gradlew assembleDebug -PversionCode=${{ github.run_number }} -PciBuildNumber=${{ github.run_id }} --no-daemon --stacktrace
+        run: ./gradlew assembleFullDebug assembleDemoDebug -PversionCode=${{ github.run_number }} -PciBuildNumber=${{ github.run_id }} --no-daemon --stacktrace
 
       - name: Upload APK
         uses: actions/upload-artifact@v6
         with:
           name: callvault-avanegar-debug
-          path: app/build/outputs/apk/debug/*.apk
+          path: app/build/outputs/apk/*/debug/*.apk
           retention-days: 30
           if-no-files-found: error
 
-      # Unit tests for the voice agent settings (this fork). Only these: upstream's own suite is not run here.
-      - name: Agent settings unit tests
-        run: ./gradlew testDebugUnitTest --tests 'com.baba.callvault.integrations.agent.*' --no-daemon
+      # Unit tests for this fork's own code (agent settings, SIM gateway). Upstream's own suite is not run here.
+      - name: Fork unit tests (agent, SMS)
+        run: ./gradlew testFullDebugUnitTest --tests 'com.baba.callvault.system.modules.*' --tests 'com.baba.callvault.integrations.secretary.*' --tests 'com.baba.callvault.integrations.agent.*' --tests 'com.baba.callvault.integrations.sms.*' --tests 'com.baba.callvault.integrations.consent.*' --no-daemon
 
       # After the upload, so a lint finding never withholds a test APK. Upstream's own CI never runs
-      # lintDebug and its code has errors of its own, so lint itself does not fail the job: the next
+      # lintFullDebug and its code has errors of its own, so lint itself does not fail the job: the next
       # step fails it only for an error in a file this fork changed. Findings become annotations,
       # which can be read back without downloading the log.
       - name: Lint
         continue-on-error: true
-        run: ./gradlew lintDebug --no-daemon
+        run: ./gradlew lintFullDebug --no-daemon
 
       - name: Report lint findings
         run: |

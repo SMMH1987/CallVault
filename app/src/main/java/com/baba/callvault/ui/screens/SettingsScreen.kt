@@ -8,6 +8,8 @@
 
 package com.baba.callvault.ui.screens
 
+import com.baba.callvault.system.modules.AppModule
+import com.baba.callvault.system.modules.FeatureFlags
 import android.provider.Settings
 import android.annotation.SuppressLint
 import android.os.Build
@@ -558,18 +560,25 @@ fun SettingsContent(
                     onOpenContactsOutgoing = onOpenContactsOutgoing
                 )
             }
-            item {
+            if (FeatureFlags.isEnabled(AppModule.TRANSCRIPTION)) item {
                 AvanegarSection(
                     preferences = preferences,
                     expanded = openSection == SECTION_AVANEGAR,
                     onToggle = { onToggleSection(SECTION_AVANEGAR) },
                 )
             }
-            item {
+            if (FeatureFlags.isEnabled(AppModule.SECRETARY)) item {
                 AgentSettingsSection(
                     preferences = preferences,
                     expanded = openSection == SECTION_AGENT,
                     onToggle = { onToggleSection(SECTION_AGENT) },
+                )
+            }
+            if (FeatureFlags.isEnabled(AppModule.SMS_GATEWAY)) item {
+                SmsGatewaySection(
+                    preferences = preferences,
+                    expanded = openSection == SECTION_SMS,
+                    onToggle = { onToggleSection(SECTION_SMS) },
                 )
             }
             item {
@@ -732,6 +741,7 @@ private const val SECTION_RECORDING = "recording"
 private const val SECTION_STORAGE = "storage"
 private const val SECTION_AVANEGAR = "avanegar"
 private const val SECTION_AGENT = "agent"
+private const val SECTION_SMS = "sms"
 private const val SECTION_RETENTION = "retention"
 private const val SECTION_AUDIO = "audio"
 private const val SECTION_TRANSCRIPTION = "transcription"

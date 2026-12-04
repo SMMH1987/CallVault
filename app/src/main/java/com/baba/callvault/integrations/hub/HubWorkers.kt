@@ -53,7 +53,8 @@ internal object Hub {
 
     fun isOn(context: Context): Boolean {
         val prefs = AppPreferences(context)
-        return prefs.isAvanegarUploadEnabled() && HubClient.isHubToken(prefs.getAvanegarDeviceKey())
+        return com.baba.callvault.system.modules.FeatureFlags.isEnabled(com.baba.callvault.system.modules.AppModule.HUB_SYNC) &&
+            prefs.isAvanegarUploadEnabled() && HubClient.isHubToken(prefs.getAvanegarDeviceKey())
     }
 
     private val iso = ThreadLocal.withInitial { SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ssXXX", Locale.US) }

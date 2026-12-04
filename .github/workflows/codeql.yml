@@ -86,7 +86,7 @@ jobs:
       # Build classes only (not full APK) for faster CodeQL analysis
       # This compiles enough code for security scanning without building the full APK
       - name: Build for CodeQL Analysis
-        run: ./gradlew compileDebugSources --no-daemon --stacktrace
+        run: ./gradlew compileFullDebugSources --no-daemon --stacktrace
       
       # Perform the CodeQL analysis and upload results
       # Results appear in the Security tab of the repository

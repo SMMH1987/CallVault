@@ -1,0 +1,140 @@
+/*
+ * CallVault: FOSS call recording, self-contained over embedded ADB
+ *  Copyright (C) 2026-present The CallVault Authors
+ *  This software is licensed under the GNU General Public License v3 or later, with additional terms as permitted under Section 7.
+ *  The full license text is available in the LICENSE file at the root of this project.
+ *  This software is distributed WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+ */
+
+package com.baba.callvault.integrations.sms
+
+import org.json.JSONArray
+import org.json.JSONObject
+
+/*
+ * The SIM gateway's rules, kept free of Android so they run in plain JVM tests.
+ *
+ * The hub decides what to send and when; the phone only enforces the same safety limits a second
+ * time, so a hub bug cannot get the shop's SIM card blocked by the operator. The limits match the
+ * Mental Rules plugin's SIM gateway (40 a day, 20 seconds apart, no marketing from the SIM).
+ */
+
+/** What the hub tells the phone about SMS, from GET /v1/sms/config. */
+internal data class SmsConfig(
+    /** Master switch on the hub. Off means the phone neither sends nor forwards anything. */
+    val enabled: Boolean,
+    /** Test mode: only [testPhones] may receive a message; every other one is refused on the phone. */
+    val dryRun: Boolean,
+    val testPhones: Set<String>,
+    val dailyCap: Int,
+    val minGapSeconds: Int,
+    /** Senders whose incoming SMS are forwarded (bank names or short codes). Everything else stays private. */
+    val inboundSenders: List<String>,
+    /** Which SIM sends when a message does not name one (0-based slot), or null for the system default. */
+    val defaultSimSlot: Int?,
+) {
+    companion object {
+        /** The plugin's SIM limits. The phone never goes above these, whatever the hub sends. */
+        const val MAX_DAILY_CAP = 40
+        const val MIN_GAP_SECONDS = 20
+
+        fun parse(json: String?): SmsConfig? {
+            if (json.isNullOrBlank()) return null
+            val o = runCatching { JSONObject(json) }.getOrNull() ?: return null
+            return SmsConfig(
+                enabled = o.optBoolean("enabled", false),
+                // Missing means test mode: a half-configured hub must not reach customers.
+                dryRun = o.optBoolean("dry_run", true),
+                testPhones = o.optJSONArray("test_phones").strings().map(SmsRules::phoneKey).filter { it.isNotEmpty() }.toSet(),
+                dailyCap = o.optInt("daily_cap", MAX_DAILY_CAP).coerceIn(0, MAX_DAILY_CAP),
+                minGapSeconds = o.optInt("min_gap_seconds", MIN_GAP_SECONDS).coerceAtLeast(MIN_GAP_SECONDS),
+                inboundSenders = o.optJSONArray("inbound_senders").strings().filter { it.isNotBlank() },
+                defaultSimSlot = if (o.has("default_sim_slot") && !o.isNull("default_sim_slot")) o.optInt("default_sim_slot") else null,
+            )
+        }
+    }
+}
+
+/** One message the hub wants sent, from GET /v1/sms/outbox. */
+internal data class OutboxItem(val id: String, val to: String, val text: String, val simSlot: Int?, val kind: String) {
+    companion object {
+        fun parseList(json: String): List<OutboxItem> {
+            val root = runCatching { JSONObject(json) }.getOrNull()
+            val arr = root?.optJSONArray("messages") ?: runCatching { JSONArray(json) }.getOrNull() ?: return emptyList()
+            return (0 until arr.length()).mapNotNull { i ->
+                val o = arr.optJSONObject(i) ?: return@mapNotNull null
+                val id = o.optString("id")
+                val to = o.optString("to")
+                val text = o.optString("text")
+                if (id.isBlank() || to.isBlank() || text.isBlank()) return@mapNotNull null
+                val slot = if (o.has("sim_slot") && !o.isNull("sim_slot")) o.optInt("sim_slot") else null
+                OutboxItem(id, to, text, slot, o.optString("kind", "transactional"))
+            }
+        }
+    }
+}
+
+/** Why a message may or may not go out right now. */
+internal sealed interface SendDecision {
+    data object Send : SendDecision
+    /** Too soon after the last one: try again after this many milliseconds. */
+    data class Wait(val millis: Long) : SendDecision
+    /** Today's cap is used up: leave the rest for the hub to re-queue. */
+    data object CapReached : SendDecision
+    /** This message must never go from this SIM; tell the hub it failed and why. */
+    data class Refuse(val reason: String) : SendDecision
+}
+
+internal object SmsRules {
+
+    /** Last 10 digits, so +98 912..., 0098912... and 0912... are the same number. Persian digits count. */
+    fun phoneKey(phone: String?): String = phone.orEmpty()
+        .map { c -> if (c in '۰'..'۹') '0' + (c - '۰') else if (c in '٠'..'٩') '0' + (c - '٠') else c }
+        .filter { it.isDigit() }.joinToString("").takeLast(10)
+
+    /**
+     * The rules in order: switch, marketing, test mode, daily cap, spacing. [sentAt] holds the send
+     * times (epoch ms) of messages that already left this phone; only the last 24 hours matter.
+     */
+    fun decide(item: OutboxItem, config: SmsConfig, sentAt: List<Long>, now: Long): SendDecision {
+        if (!config.enabled) return SendDecision.Refuse("sms_disabled")
+        if (item.kind.equals("marketing", ignoreCase = true)) return SendDecision.Refuse("marketing_not_from_sim")
+        if (phoneKey(item.to).length < 10) return SendDecision.Refuse("bad_number")
+        if (config.dryRun && phoneKey(item.to) !in config.testPhones) return SendDecision.Refuse("dry_run_blocked")
+        val day = sentAt.filter { now - it < DAY_MS }
+        if (day.size >= config.dailyCap) return SendDecision.CapReached
+        val last = day.maxOrNull() ?: return SendDecision.Send
+        val wait = config.minGapSeconds * 1000L - (now - last)
+        return if (wait > 0) SendDecision.Wait(wait) else SendDecision.Send
+    }
+
+    /**
+     * True when an incoming SMS from [sender] is one the hub asked for. Names compare without case
+     * or spaces ("Bank Mellat" = "bankmellat"); numbers compare by [phoneKey] or as exact short codes.
+     */
+    fun isAllowedSender(sender: String?, allowed: List<String>): Boolean {
+        val s = sender?.trim().orEmpty()
+        if (s.isEmpty()) return false
+        val name = norm(s)
+        val digits = s.filter { it.isDigit() }
+        return allowed.any { a ->
+            val an = norm(a)
+            when {
+                an.isEmpty() -> false
+                an == name -> true
+                digits.length >= 10 && a.count { it.isDigit() } >= 10 -> phoneKey(a) == phoneKey(digits)
+                else -> false
+            }
+        }
+    }
+
+    private fun norm(s: String) = s.lowercase().filter { it.isLetterOrDigit() }
+
+    /** Drops send times older than a day, so the stored list stays short. */
+    fun prune(sentAt: List<Long>, now: Long): List<Long> = sentAt.filter { now - it < DAY_MS }.sorted()
+
+    const val DAY_MS = 24L * 60 * 60 * 1000
+}
+
+internal fun JSONArray?.strings(): List<String> =
+    if (this == null) emptyList() else (0 until length()).mapNotNull { optString(it, null) }

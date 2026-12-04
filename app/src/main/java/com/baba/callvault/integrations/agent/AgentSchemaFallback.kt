@@ -27,7 +27,8 @@ internal object AgentSchemaFallback {
     {"key": "voice", "label_fa": "صدا و گفتار"},
     {"key": "turn", "label_fa": "تشخیص پایان حرف"},
     {"key": "model", "label_fa": "مدل‌ها"},
-    {"key": "prompt", "label_fa": "دستور ایجنت"}
+    {"key": "prompt", "label_fa": "دستور ایجنت"},
+    {"key": "activation", "label_fa": "چه وقت منشی جواب بدهد"}
   ],
   "fields": [
     {"key": "voice", "group": "voice", "type": "enum", "label_fa": "صدا",
@@ -56,7 +57,22 @@ internal object AgentSchemaFallback {
     {"key": "llm_model", "group": "model", "type": "text", "label_fa": "مدل زبانی (LLM)"},
     {"key": "temperature", "group": "model", "type": "number", "label_fa": "دما (Temperature)", "min": 0, "max": 2, "step": 0.1},
     {"key": "max_tokens", "group": "model", "type": "int", "label_fa": "حداکثر توکن پاسخ", "min": 16, "max": 2048, "step": 16},
-    {"key": "system_prompt", "group": "prompt", "type": "textarea", "label_fa": "دستور ایجنت (System Prompt)"}
+    {"key": "system_prompt", "group": "prompt", "type": "textarea", "label_fa": "دستور ایجنت (System Prompt)"},
+    {"key": "secretary_enabled", "group": "activation", "type": "bool", "label_fa": "منشی روشن"},
+    {"key": "activate_always", "group": "activation", "type": "bool", "label_fa": "همیشه"},
+    {"key": "activate_after_rings", "group": "activation", "type": "bool", "label_fa": "پس از چند زنگ"},
+    {"key": "after_rings", "group": "activation", "type": "int", "label_fa": "تعداد زنگ", "min": 1, "max": 15,
+     "visible_if": {"key": "activate_after_rings", "equals": "true"}},
+    {"key": "activate_after_unanswered", "group": "activation", "type": "bool", "label_fa": "پس از چند تماس بی‌پاسخ پشت سر هم"},
+    {"key": "after_unanswered", "group": "activation", "type": "int", "label_fa": "تعداد تماس بی‌پاسخ", "min": 1, "max": 20,
+     "visible_if": {"key": "activate_after_unanswered", "equals": "true"}},
+    {"key": "activate_off_hours", "group": "activation", "type": "bool", "label_fa": "بیرون از ساعت کاری"},
+    {"key": "work_start", "group": "activation", "type": "text", "label_fa": "شروع ساعت کاری (مثل 09:00)"},
+    {"key": "work_end", "group": "activation", "type": "text", "label_fa": "پایان ساعت کاری (مثل 18:00)"},
+    {"key": "activate_overflow", "group": "activation", "type": "bool", "label_fa": "وقتی خط مشغول است"},
+    {"key": "activate_unknown_numbers", "group": "activation", "type": "bool", "label_fa": "فقط شماره‌های ناشناس"},
+    {"key": "activate_manual", "group": "activation", "type": "bool", "label_fa": "فقط با دکمه، دستی"},
+    {"key": "never_answer", "group": "activation", "type": "text_list", "label_fa": "شماره‌هایی که منشی هرگز جواب ندهد"}
   ]
 }
 """

@@ -10,7 +10,6 @@
     <!-- ========================================== -->
     <!-- GENERAL MESSAGES & APP LEVEL               -->
     <!-- ========================================== -->
-    <string name="app_name" translatable="false">CallVault</string>
     <string name="general_close">Close</string>
     <string name="voicemail_contact_label">Voicemail</string>
     <string name="general_recommended">Recommended</string>

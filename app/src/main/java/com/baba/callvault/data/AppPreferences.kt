@@ -429,6 +429,9 @@ class AppPreferences(context: Context) {
         AGENT_SERVER_URL("agent_server_url"),
         AGENT_TOKEN("agent_token"),
         AGENT_SCHEMA_CACHE("agent_schema_cache"),
+
+        // --- SIM gateway (this fork): send the hub's SMS with this phone's SIM ---
+        SMS_GATEWAY_ENABLED("sms_gateway_enabled"),
         
         // --- Audio/Scrcpy Quality ---
         AUDIO_SOURCE("audio_source"),
@@ -1480,6 +1483,10 @@ class AppPreferences(context: Context) {
     /** The last schema the server sent, shown when the server cannot be reached. A cache, not a source. */
     fun getAgentSchemaCache() = getString(Key.AGENT_SCHEMA_CACHE, null)
     fun setAgentSchemaCache(json: String?) = setString(Key.AGENT_SCHEMA_CACHE, json)
+
+    /** SIM gateway switch. Off by default: sending SMS from the shop's SIM is opted into per phone. */
+    fun isSmsGatewayEnabled() = getBoolean(Key.SMS_GATEWAY_ENABLED, false)
+    fun setSmsGatewayEnabled(enabled: Boolean) = setBoolean(Key.SMS_GATEWAY_ENABLED, enabled)
 
     /** Gets the configured audio bitrate. */
     fun getAudioBitRate() = getInt(Key.AUDIO_BITRATE, DefaultsValue.AUDIO_BITRATE)
