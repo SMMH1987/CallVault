@@ -89,6 +89,14 @@ internal object CallChainTest {
                     .put("right_customer_likeness", SyntheticVoice.likeness(meantR, customer))
                     .put("labels_swapped", SyntheticVoice.likeness(meantL, customer) > SyntheticVoice.likeness(meantL, agent))
             }
+            // 8. what the speech API says it really did: engine, audio and billed seconds, cost (API-GUIDE §20)
+            d.optJSONObject("transcription")?.let { t ->
+                for (k in listOf("model", "model_version", "failure_code", "cost_credits")) if (!t.isNull(k)) chain.put("avn_$k", t.get(k))
+                if (!t.isNull("audio_seconds")) chain.put("avn_audio_seconds", t.getDouble("audio_seconds"))
+                    .put("usage_ok", kotlin.math.abs(t.getDouble("audio_seconds") - seconds) <= 1.0)
+                if (!t.isNull("billed_seconds")) chain.put("avn_billed_seconds", t.getDouble("billed_seconds"))
+                chain.put("avn_sandbox", t.optBoolean("sandbox"))
+            }
             val s = d.optJSONObject("summary")
             if (s != null) {
                 val all = s.toString()

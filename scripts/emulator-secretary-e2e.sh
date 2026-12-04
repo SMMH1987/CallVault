@@ -99,6 +99,9 @@ if c is not None:
         print(f"| 6 summary | source `{c.get('summary_source')}`, facts found {pc(c.get('summary_facts_found'))} {c.get('summary_facts')} | {yn(c.get('summary_facts_found', 0) >= 0.5)} |")
         print(f"\nSummary overview: {c.get('summary_overview') or '-'}")
     print(f"| 7 talk time on hub | {c.get('talk_seconds_on_hub', '-')} s | {yn(c.get('talk_seconds_on_hub', 0) > 0)} |")
+    if "avn_model" in c or "avn_audio_seconds" in c:
+        print(f"| 8 usage reported by the speech API | engine `{c.get('avn_model', '-')}` {c.get('avn_model_version', '')}, audio {c.get('avn_audio_seconds', '-')} s, billed {c.get('avn_billed_seconds', '-')} s, cost {c.get('avn_cost_credits', '-')} toman{' (test key: fixed sample text, likeness not meaningful)' if c.get('avn_sandbox') else ''} | {yn(c.get('usage_ok'))} |")
+    if c.get("avn_failure_code"): print(f"\nspeech API failure: `{c['avn_failure_code']}`")
     if c.get("error"): print(f"\nchain error: `{c['error']}`")
     if c.get("recording_ok") is not True or c.get("upload_ok") is not True:
         ok = False   # links 2-3 are ours and must pass; 4-6 depend on the Avanegar key and are reported
