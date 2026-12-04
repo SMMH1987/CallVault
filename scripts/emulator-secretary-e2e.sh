@@ -34,7 +34,10 @@ for FLAVOR in full demo; do
   echo "## Edition: $FLAVOR" >> "$SUMMARY"
   if [ -z "$APK" ]; then echo "❌ no APK built" >> "$SUMMARY"; FAILS=$((FAILS+1)); echo "::endgroup::"; continue; fi
   echo "APK \`$(basename "$APK")\` ($(du -m "$APK" | cut -f1) MB)" >> "$SUMMARY"
-  adb install -r -g "$APK" > "$OUT/install-$FLAVOR.txt" 2>&1 || { echo "❌ install failed" >> "$SUMMARY"; FAILS=$((FAILS+1)); echo "::endgroup::"; continue; }
+  if ! adb install -r -g "$APK" > "$OUT/install-$FLAVOR.txt" 2>&1; then
+    echo "❌ install failed: \`$(tail -1 "$OUT/install-$FLAVOR.txt" | tr -d '\r')\` (free space: $(adb shell df -h /data | tail -1 | tr -s ' ' | cut -d' ' -f4))" >> "$SUMMARY"
+    cat "$OUT/install-$FLAVOR.txt"; FAILS=$((FAILS+1)); echo "::endgroup::"; continue
+  fi
   adb shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1 > /dev/null 2>&1
   sleep 8; shot "$FLAVOR-launch"
   # cached customer audio in (made once, reused)
@@ -72,7 +75,9 @@ print(("✅ passed" if ok else "❌ failed") + f" · session `{d.get('session', 
 if "customer_likeness_avg" in d:
     print(f"\nVoice: customer heard correctly {d.get('customer_likeness_avg', 0):.0%} · secretary voice round trip {d.get('secretary_likeness_avg', 0):.0%}"
           + f" (pass ≥ 60%) · customer audio made now {d.get('customer_audio_made_now', 0)}, from cache {d.get('customer_audio_from_cache', 0)}")
-if d.get("error"): print(f"\nError: `{d['error']}`")
+for k in ("error", "engine_error", "stt_error"):
+    if d.get(k): print(f"\n{k}: `{d[k]}`")
+print(f"\nvoices: customer `{d.get('customer_voice', '-')}`, secretary `{d.get('secretary_voice', '-')}`")
 print("\n| Who | Text | Action | Time |\n|---|---|---|---|")
 print(f"| Secretary | {d.get('greeting') or '-'} | greeting | |")
 for t in d.get("turns", []):
@@ -82,11 +87,13 @@ print()
 sys.exit(0 if ok else 1)
 PY
   fi
+  adb uninstall "$PKG" > /dev/null 2>&1   # free the emulator's storage for the next edition
   echo "::endgroup::"
 done
 
 kill $LOGCAT 2>/dev/null
 grep -n "SecretaryE2E" "$OUT/logcat.txt" > "$OUT/secretary-log.txt" || true
+echo "::group::secretary log"; grep -E "SecretaryE2E|Soniox|secretary" "$OUT/logcat.txt" | grep -v RESULT | tail -60; echo "::endgroup::"
 grep -n -A30 "FATAL EXCEPTION" "$OUT/logcat.txt" | grep -B2 -A30 "Process: com.baba.callvault" > "$OUT/crashes.txt" || true
 if [ -s "$OUT/crashes.txt" ]; then echo "❌ crash in logcat (crashes.txt)" >> "$SUMMARY"; FAILS=$((FAILS+1)); fi
 echo "" >> "$SUMMARY"; echo "**Result: $([ $FAILS = 0 ] && echo 'all passed' || echo "$FAILS failed")**" >> "$SUMMARY"

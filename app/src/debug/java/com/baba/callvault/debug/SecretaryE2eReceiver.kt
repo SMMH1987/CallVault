@@ -165,12 +165,13 @@ class SecretaryE2eReceiver : BroadcastReceiver() {
         if (spoken.poll(40, TimeUnit.SECONDS) == null) out.put("error", "greeting was not spoken within 40 s")
         val customer = JSONArray()
         var made = 0
+        var reused = 0
         for ((i, line) in lines.withIndex()) {
             if (out.has("error") || state(loop) { e.current.phase.finished }) break
             val name = java.security.MessageDigest.getInstance("SHA-1")
                 .digest("${custVoice ?: "default"}|$line".toByteArray()).joinToString("") { "%02x".format(it) }.take(16)
             val f = File(cache, "$name.pcm")
-            if (!f.exists() || f.length() == 0L) { f.writeBytes(SyntheticVoice.speak(keys, line, custVoice, 16_000)); made++ }
+            if (!f.exists() || f.length() == 0L) { f.writeBytes(SyntheticVoice.speak(keys, line, custVoice, 16_000)); made++ } else reused++
             val pcm = f.readBytes()
             SyntheticVoice.wav(File(audio, "%02d-customer.wav".format(i * 2 + 1)), pcm, 16_000)
             val before = heard.size
@@ -179,7 +180,7 @@ class SecretaryE2eReceiver : BroadcastReceiver() {
             val got = heard.drop(before).joinToString(" ")
             customer.put(JSONObject().put("said", line).put("heard", got).put("likeness", SyntheticVoice.likeness(line, got)))
         }
-        out.put("customer_audio_made_now", made).put("customer_audio_from_cache", lines.size - made)
+        out.put("customer_audio_made_now", made).put("customer_audio_from_cache", reused)
         loop.execute { if (!e.current.phase.finished) e.hangup() }
         Thread.sleep(1500)
         val st = state(loop) { e.current }
