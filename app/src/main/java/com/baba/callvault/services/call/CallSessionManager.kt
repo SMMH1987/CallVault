@@ -205,6 +205,12 @@ class CallSessionManager private constructor(context: Context) {
 
         AppLogger.i(TAG, "Received new phone state: $stateString (TelephonyManagerINT:$receivedCallState) | Number: ${phoneNumber}")
 
+        // The AI secretary watches the same states (answers after N rings, etc.). Isolated: whatever it
+        // does or throws can never change whether this call is recorded.
+        runCatching {
+            com.baba.callvault.integrations.secretary.SecretaryAutoAnswer.onState(appContext, receivedCallState, phoneNumber)
+        }.onFailure { AppLogger.w(TAG, "Secretary auto-answer failed: ${it.message}") }
+
         // 1. Handle IDLE (Stop, no longer in a call)
         if (receivedCallState == TelephonyManager.CALL_STATE_IDLE) {
             sessionJob?.cancel() // Cancel pending verification window or ongoing session if any

@@ -242,8 +242,11 @@ private fun load(client: AgentSettingsClient, preferences: AppPreferences): Agen
     }
     // The profile list is the call that must work: without it there is nothing to show, so its error stands.
     val profiles = client.profiles()
+    val activeId = runCatching { client.activeProfileId() }.getOrNull()
+    // The phone answers calls by the ACTIVE profile even when this screen is closed, so keep a copy.
+    activeId?.let { id -> runCatching { client.profile(id) }.getOrNull()?.let { preferences.setSecretaryProfileCache(it.toString()) } }
     return AgentData(schema, source, schema.scenarios.ifEmpty { runCatching { client.scenarios() }.getOrDefault(emptyList()) }, profiles,
-        runCatching { client.activeProfileId() }.getOrNull())
+        activeId)
 }
 
 @Composable
@@ -271,6 +274,7 @@ private fun ProfileRow(p: AgentProfileSummary, active: Boolean, enabled: Boolean
 @Composable
 private fun AgentProfileEditor(client: AgentSettingsClient, data: AgentData, initial: JSONObject, onClose: () -> Unit) {
     val scope = rememberCoroutineScope()
+    val context = androidx.compose.ui.platform.LocalContext.current
     var profile by remember { mutableStateOf(initial) }
     var baseline by remember { mutableStateOf(initial.optString("updated_at").ifEmpty { null }) }
     var status by remember { mutableStateOf<String?>(null) }
@@ -337,6 +341,7 @@ private fun AgentProfileEditor(client: AgentSettingsClient, data: AgentData, ini
                     when (r) {
                         is AgentSettingsClient.SaveResult.Saved -> {
                             profile = r.profile; baseline = r.profile.optString("updated_at").ifEmpty { null }
+                            if (id == data.activeId) AppPreferences(context).setSecretaryProfileCache(r.profile.toString())
                             fieldErrors = emptyMap(); status = savedText
                         }
                         is AgentSettingsClient.SaveResult.Conflict -> conflict = r.current ?: JSONObject()

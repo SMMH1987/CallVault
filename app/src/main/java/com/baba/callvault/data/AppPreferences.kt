@@ -434,6 +434,8 @@ class AppPreferences(context: Context) {
         SMS_GATEWAY_ENABLED("sms_gateway_enabled"),
         SECRETARY_AUDIO_ROUTE("secretary_audio_route"),
         SECRETARY_VOICE("secretary_voice"),
+        SECRETARY_PROFILE_CACHE("secretary_profile_cache"),
+        SECRETARY_UNANSWERED_IN_A_ROW("secretary_unanswered_in_a_row"),
         
         // --- Audio/Scrcpy Quality ---
         AUDIO_SOURCE("audio_source"),
@@ -1495,6 +1497,14 @@ class AppPreferences(context: Context) {
     fun setSecretaryAudioRoute(key: String) = setString(Key.SECRETARY_AUDIO_ROUTE, key)
     fun getSecretaryVoice() = getString(Key.SECRETARY_VOICE, "").orEmpty()
     fun setSecretaryVoice(voice: String) = setString(Key.SECRETARY_VOICE, voice)
+
+    /** The ACTIVE agent profile as the agent server last returned it (JSON), read when a call rings. */
+    fun getSecretaryProfileCache(): String? = getString(Key.SECRETARY_PROFILE_CACHE, null)
+    fun setSecretaryProfileCache(json: String) = setString(Key.SECRETARY_PROFILE_CACHE, json)
+
+    /** Incoming calls in a row that nobody answered; reset by any answered call (mode after_unanswered). */
+    fun getSecretaryUnansweredInARow() = getInt(Key.SECRETARY_UNANSWERED_IN_A_ROW, 0)
+    fun setSecretaryUnansweredInARow(n: Int) = setInt(Key.SECRETARY_UNANSWERED_IN_A_ROW, n)
 
     /** Gets the configured audio bitrate. */
     fun getAudioBitRate() = getInt(Key.AUDIO_BITRATE, DefaultsValue.AUDIO_BITRATE)
