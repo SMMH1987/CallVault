@@ -6,7 +6,7 @@ import json
 import sys
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
-TO = sys.argv[2] if len(sys.argv) > 2 else "15555215556"
+TO = sys.argv[2] if len(sys.argv) > 2 else "5556"
 STATE = {"status": [], "inbound": [], "leased": 0, "config_reads": 0}
 CONFIG = {"enabled": True, "dry_run": False, "test_phones": [], "daily_cap": 40, "min_gap_seconds": 20,
           "inbound_senders": ["BankTest"], "default_sim_slot": None, "customer_sms": True,

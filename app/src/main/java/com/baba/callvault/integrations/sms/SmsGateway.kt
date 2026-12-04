@@ -31,6 +31,7 @@ import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
+import com.baba.callvault.BuildConfig
 import com.baba.callvault.data.AppPreferences
 import com.baba.callvault.integrations.hub.Hub
 import com.baba.callvault.utils.AppLogger
@@ -172,10 +173,10 @@ class SmsOutboxWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(
         for (item in items) {
             if (System.currentTimeMillis() - started > BUDGET_MS) break
             if (store.wasSent(item.id)) continue   // leased again before our result reached the hub
-            var decision = SmsRules.decide(item, config, store.sentAt(), System.currentTimeMillis())
+            var decision = SmsRules.decide(item, config, store.sentAt(), System.currentTimeMillis(), BuildConfig.DEBUG)
             if (decision is SendDecision.Wait) {
                 delay(decision.millis)
-                decision = SmsRules.decide(item, config, store.sentAt(), System.currentTimeMillis())
+                decision = SmsRules.decide(item, config, store.sentAt(), System.currentTimeMillis(), BuildConfig.DEBUG)
             }
             when (decision) {
                 SendDecision.Send -> {

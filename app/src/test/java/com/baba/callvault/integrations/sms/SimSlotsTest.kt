@@ -46,4 +46,13 @@ class SimSlotsTest {
         assertEquals(SmsRules.Inbound.Keep, SmsRules.classifyInbound("09121111111", 0, off))      // customer SMS off
         assertEquals(SmsRules.Inbound.Bank, SmsRules.classifyInbound("BankMellat", 0, off))
     }
+
+    @Test
+    fun emulatorPortsOnlyInDebug() {
+        val c = SmsConfig.parse("""{"enabled":true,"dry_run":true}""")!!
+        val item = OutboxItem("m", "5556", "x", null, "transactional")
+        assertEquals(SendDecision.Refuse("bad_number"), SmsRules.decide(item, c, emptyList(), 0L))
+        assertEquals(SendDecision.Send, SmsRules.decide(item, c, emptyList(), 0L, allowEmulatorPorts = true))
+        assertEquals(SendDecision.Refuse("bad_number"), SmsRules.decide(OutboxItem("m", "1234", "x", null, "t"), c, emptyList(), 0L, true))
+    }
 }

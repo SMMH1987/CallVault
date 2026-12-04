@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SMS between two Android emulators, with a fake hub (scripts/fake-sms-hub.py). Test numbers only.
 #   1. Phone A (emulator-5554, the app) leases a message from the hub and sends it with its SIM to
-#      phone B (emulator-5556, number 15555215556): a real SMS over the emulators' radio link.
+#      phone B (emulator-5556; an emulator is reached by its console port "5556" as the number): a real SMS over the emulators' radio link.
 #   2. B's inbox must show it; the hub must get A's delivery status.
 #   3. Incoming to A (emulator console "sms send"): a customer's mobile on the work SIM (slot 0) must
 #      reach the hub with sim_slot 0; a private number and an operator name must NOT leave A.
@@ -14,7 +14,7 @@ bad() { echo "❌ $1" >> "$S"; FAILS=$((FAILS+1)); }
 state() { curl -fsS http://127.0.0.1:8765/_state; }
 echo "# SMS between two emulators" > "$S"; echo "" >> "$S"
 
-python3 scripts/fake-sms-hub.py 8765 15555215556 & HUB=$!
+python3 scripts/fake-sms-hub.py 8765 5556 & HUB=$!
 adb -s $A logcat -c; adb -s $A logcat -v threadtime > "$OUT/logcat-A.txt" 2>&1 & LA=$!
 
 # second emulator on port 5556 (the same AVD; both run with -read-only)
