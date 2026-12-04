@@ -133,6 +133,16 @@ internal fun SecretaryLiveSection(preferences: AppPreferences, expanded: Boolean
                 val mic = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
                 if (route != AudioRoute.IN_CALL_DIRECT && !mic) askMic.launch(Manifest.permission.RECORD_AUDIO) else startNow()
             }) { Text(stringResource(R.string.secl_start)) }
+            // Auto-answer (after N rings, off hours ...) needs this runtime permission; without it the
+            // secretary only starts when tapped. Shown until granted.
+            var canAnswer by remember { mutableStateOf(
+                ContextCompat.checkSelfPermission(context, Manifest.permission.ANSWER_PHONE_CALLS) == PackageManager.PERMISSION_GRANTED) }
+            val askAnswer = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok -> canAnswer = ok }
+            Spacer(Modifier.height(8.dp))
+            if (canAnswer) Text(stringResource(R.string.secl_auto_answer_ready), style = MaterialTheme.typography.bodySmall)
+            else OutlinedButton(modifier = Modifier.fillMaxWidth(), onClick = { askAnswer.launch(Manifest.permission.ANSWER_PHONE_CALLS) }) {
+                Text(stringResource(R.string.secl_auto_answer_allow))
+            }
         }
     }
 }
