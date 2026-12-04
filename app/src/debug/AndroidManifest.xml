@@ -21,4 +21,16 @@
         android:name="android.permission.MANAGE_EXTERNAL_STORAGE"
         tools:ignore="ScopedStorage" />
 
+    <application>
+        <!-- Emulator end-to-end test of the live secretary (text instead of speech). Debug only. -->
+        <receiver
+            android:name="com.baba.callvault.debug.SecretaryE2eReceiver"
+            android:exported="true"
+            tools:ignore="ExportedReceiver">
+            <intent-filter>
+                <action android:name="com.baba.callvault.debug.SECRETARY_E2E" />
+            </intent-filter>
+        </receiver>
+    </application>
+
 </manifest>

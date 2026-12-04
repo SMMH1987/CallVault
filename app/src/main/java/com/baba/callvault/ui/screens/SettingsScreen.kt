@@ -574,6 +574,13 @@ fun SettingsContent(
                     onToggle = { onToggleSection(SECTION_AGENT) },
                 )
             }
+            if (FeatureFlags.isEnabled(AppModule.SECRETARY)) item {
+                SecretaryLiveSection(
+                    preferences = preferences,
+                    expanded = openSection == SECTION_SECRETARY_LIVE,
+                    onToggle = { onToggleSection(SECTION_SECRETARY_LIVE) },
+                )
+            }
             if (FeatureFlags.isEnabled(AppModule.SMS_GATEWAY)) item {
                 SmsGatewaySection(
                     preferences = preferences,
@@ -742,6 +749,7 @@ private const val SECTION_STORAGE = "storage"
 private const val SECTION_AVANEGAR = "avanegar"
 private const val SECTION_AGENT = "agent"
 private const val SECTION_SMS = "sms"
+private const val SECTION_SECRETARY_LIVE = "secretary_live"
 private const val SECTION_RETENTION = "retention"
 private const val SECTION_AUDIO = "audio"
 private const val SECTION_TRANSCRIPTION = "transcription"

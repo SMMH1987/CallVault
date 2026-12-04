@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="MissingTranslation">
+    <string name="pair_title">Connect to Hamdabir hub</string>
+    <string name="pair_body">This phone will send its call log and recordings to %1$s. Continue only if this QR came from your own hub dashboard.</string>
+    <string name="pair_body_replace">This phone is already connected to a hub. It will switch to %1$s. Continue only if this QR came from your own hub dashboard.</string>
+    <string name="pair_confirm">Connect</string>
+    <string name="pair_invalid">This link is not a valid pairing code. Make a new phone in the hub dashboard and scan its QR again.</string>
+</resources>

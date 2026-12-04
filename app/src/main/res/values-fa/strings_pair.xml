@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="pair_title">اتصال به هاب همدبیر</string>
+    <string name="pair_body">این گوشی فهرست تماس‌ها و صدای ضبط‌شده را به %1$s می‌فرستد. فقط اگر این QR را از پیشخوان هاب خودتان گرفته‌اید ادامه دهید.</string>
+    <string name="pair_body_replace">این گوشی الان به یک هاب وصل است و به %1$s جابه‌جا می‌شود. فقط اگر این QR را از پیشخوان هاب خودتان گرفته‌اید ادامه دهید.</string>
+    <string name="pair_confirm">اتصال</string>
+    <string name="pair_invalid">این پیوند کد اتصال معتبر نیست. در پیشخوان هاب یک گوشی تازه بسازید و QR آن را دوباره اسکن کنید.</string>
+</resources>

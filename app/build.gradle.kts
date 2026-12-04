@@ -458,6 +458,9 @@ dependencies {
     // Libphonenumber
     implementation(libs.libphonenumber)
 
+    // OkHttp: WebSocket client for the live secretary (Soniox real-time speech-to-text and text-to-speech).
+    implementation("com.squareup.okhttp3:okhttp:4.12.0")
+
     // WorkManager: reliable background task execution for post-call Drive copy.
     implementation("androidx.work:work-runtime-ktx:2.10.0")
 

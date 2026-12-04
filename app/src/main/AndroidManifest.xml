@@ -22,10 +22,15 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- In-app updater: query GitHub Releases + download the update APK. -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Live secretary: microphone for the speaker test and the speakerphone fallback; speaker routing. -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
     <!-- In-app updater: commit a PackageInstaller session for the tap-to-update flow. -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <uses-permission android:name="android.permission.READ_PHONE_STATE" />
     <uses-permission android:name="android.permission.READ_CONTACTS" />
+    <!-- The AI secretary answers a ringing call itself (after N rings, off hours ...): TelecomManager.acceptRingingCall. -->
+    <uses-permission android:name="android.permission.ANSWER_PHONE_CALLS" />
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
     <uses-permission android:name="android.permission.VIBRATE" />
 
@@ -97,6 +102,26 @@
                 <action android:name="android.intent.action.APPLICATION_PREFERENCES" /> <!-- Show "Additional settings in the app" button in Settings App Info -->
                 <category android:name="android.intent.category.NOTIFICATION_PREFERENCES" /> <!-- Show "Additional settings in the app" button in Settings App Info -> notifications -->
                 <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <!--
+            Pairing: the hub dashboard shows a QR of hamdabir://pair?url=...&key=hdv_... for each new
+            phone. Scanning it with the camera opens this small dialog instead of typing a long key.
+            Any page can fire this link, so PairActivity accepts only HTTPS servers and device keys,
+            and always asks the user (plus the app lock, when it is on) before saving anything.
+        -->
+        <activity
+            android:name=".PairActivity"
+            android:exported="true"
+            android:taskAffinity=""
+            android:excludeFromRecents="true"
+            android:theme="@style/Theme.CallVault.Share">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="hamdabir" android:host="pair" />
             </intent-filter>
         </activity>
 
