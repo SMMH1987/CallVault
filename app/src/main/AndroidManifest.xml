@@ -104,6 +104,26 @@
         </activity>
 
         <!--
+            Pairing: the hub dashboard shows a QR of hamdabir://pair?url=...&key=hdv_... for each new
+            phone. Scanning it with the camera opens this small dialog instead of typing a long key.
+            Any page can fire this link, so PairActivity accepts only HTTPS servers and device keys,
+            and always asks the user (plus the app lock, when it is on) before saving anything.
+        -->
+        <activity
+            android:name=".PairActivity"
+            android:exported="true"
+            android:taskAffinity=""
+            android:excludeFromRecents="true"
+            android:theme="@style/Theme.CallVault.Share">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="hamdabir" android:host="pair" />
+            </intent-filter>
+        </activity>
+
+        <!--
             Share target: one audio file sent to CallVault from another app.
 
             A separate Activity, not MainActivity, and the reasons are in ShareImportActivity's own
