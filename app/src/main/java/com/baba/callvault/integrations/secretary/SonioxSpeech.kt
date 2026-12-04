@@ -22,6 +22,9 @@ import org.json.JSONObject
 
 /** One OkHttp client for both Soniox sockets; the key goes in the same sub-protocol header browsers use. */
 internal object Soniox {
+    /** Used when the hub names no voice: Soniox real-time TTS requires one ("Missing voice"). Adrian speaks Persian in the web demo (28 Nov 2026). */
+    const val DEFAULT_VOICE = "Adrian"
+
     val http: OkHttpClient by lazy { OkHttpClient.Builder().build() }
 
     fun open(url: String, key: String, listener: WebSocketListener): WebSocket =
@@ -139,7 +142,7 @@ internal class SonioxMouth(
             override fun onOpen(webSocket: WebSocket, response: Response) {
                 val config = JSONObject().put("stream_id", "s$gen").put("model", keys.ttsModel)
                     .put("language", keys.ttsLanguage).put("audio_format", "pcm_s16le").put("sample_rate", playback.sampleRate)
-                keys.voice?.let { config.put("voice", it) }
+                config.put("voice", keys.voice?.takeIf { it.isNotBlank() } ?: Soniox.DEFAULT_VOICE)   // Soniox TTS refuses a config without a voice
                 webSocket.send(config.toString())
                 webSocket.send(JSONObject().put("stream_id", "s$gen").put("text", text).put("text_end", false).toString())
                 webSocket.send(JSONObject().put("stream_id", "s$gen").put("text", "").put("text_end", true).toString())

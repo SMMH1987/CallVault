@@ -122,8 +122,10 @@ class SecretaryE2eReceiver : BroadcastReceiver() {
                          keys: SecretaryHubClient.SpeechKeys, lines: List<String>, out: JSONObject, turns: JSONArray) {
         val cache = File(app.filesDir, "customer").apply { mkdirs() }
         val audio = File(app.filesDir, "audio").apply { mkdirs(); listFiles()?.forEach { it.delete() } }
-        val custVoice = runCatching { hub.voices().second.map { it.id }.firstOrNull { it != keys.voice } }.getOrNull()
-        out.put("customer_voice", custVoice ?: "default").put("secretary_voice", keys.voice ?: "default")
+        val secVoice = keys.voice?.takeIf { it.isNotBlank() } ?: com.baba.callvault.integrations.secretary.Soniox.DEFAULT_VOICE
+        val custVoice = runCatching { hub.voices().second.map { it.id }.firstOrNull { it != secVoice } }.getOrNull()
+            ?: if (secVoice == "Brooke") "Reid" else "Brooke"            // a second, different voice for the customer
+        out.put("customer_voice", custVoice ?: "default").put("secretary_voice", secVoice)
         val feed = PcmFeed()
         val tape = PcmTape(app)
         val loop = Executors.newSingleThreadExecutor()
