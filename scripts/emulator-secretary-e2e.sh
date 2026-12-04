@@ -13,6 +13,7 @@ mkdir -p "$OUT" "$CACHE"
 SUMMARY="$OUT/summary.md"
 LINES='سلام، وقت بخیر|قیمت گل رز شاخه‌ای چنده؟|ده شاخه می‌خوام برای فردا، به نام رضایی|ممنون، خداحافظ'
 FAILS=0
+CHAIN_WAIT=${CHAIN_WAIT:-240}   # seconds the phone waits for the hub's transcript + summary after uploading the test call
 n=0
 shot() { n=$((n+1)); adb exec-out screencap -p > "$OUT/$(printf '%02d' $n)-$1.png" 2>/dev/null || true; }
 
@@ -46,9 +47,9 @@ for FLAVOR in full demo; do
     [ -f "$f" ] || continue
     adb exec-in run-as "$PKG" sh -c "cat > files/customer/$(basename "$f")" < "$f"
   done
-  adb shell "am broadcast -n $PKG/com.baba.callvault.debug.SecretaryE2eReceiver -a com.baba.callvault.debug.SECRETARY_E2E --es url '$HUB_URL' --es key '$DEVICE_KEY' --es lines '$LINES' --es voice 1" > /dev/null
+  adb shell "am broadcast -n $PKG/com.baba.callvault.debug.SecretaryE2eReceiver -a com.baba.callvault.debug.SECRETARY_E2E --es url '$HUB_URL' --es key '$DEVICE_KEY' --es lines '$LINES' --es voice 1 --es chain $CHAIN_WAIT" > /dev/null
   RES=""
-  for i in $(seq 1 180); do      # up to 6 minutes: real-time speech both ways
+  for i in $(seq 1 330); do      # up to 11 minutes: real-time speech both ways + the hub's transcript/summary wait
     sleep 2
     RES=$(adb shell run-as "$PKG" cat files/secretary-e2e.json 2>/dev/null | tr -d '\r')
     [ -n "$RES" ] && break
@@ -64,7 +65,7 @@ for FLAVOR in full demo; do
   done
   adb shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1 > /dev/null 2>&1; sleep 3; shot "$FLAVOR-after"
   if [ -z "$RES" ]; then
-    echo "❌ no result within 6 minutes (see logcat, tag SecretaryE2E)" >> "$SUMMARY"; FAILS=$((FAILS+1))
+    echo "❌ no result within 11 minutes (see logcat, tag SecretaryE2E)" >> "$SUMMARY"; FAILS=$((FAILS+1))
   else
     python3 - "$OUT/secretary-$FLAVOR.json" >> "$SUMMARY" <<'PY' || FAILS=$((FAILS+1))
 import json, sys
@@ -83,6 +84,24 @@ print(f"| Secretary | {d.get('greeting') or '-'} | greeting | |")
 for t in d.get("turns", []):
     print(f"| Customer | {t['customer']} | | |")
     print(f"| Secretary | {t['agent']} | {t['action']}{' (order)' if t.get('order_complete') else ''} | {t['ms']} ms |")
+c = d.get("chain")
+if c is not None:
+    def pc(v): return "-" if v is None else f"{v:.0%}"
+    def yn(v): return "✅" if v is True else ("❌" if v is False else "⏳")
+    print("\n**Call chain (after the conversation)**\n\n| Link | Measured | Result |\n|---|---|---|")
+    print(f"| 2 dual-track recording (L secretary, R customer) | {c.get('recording_seconds', 0):.1f} s vs expected {c.get('expected_seconds', 0):.1f} s | {yn(c.get('recording_ok'))} |")
+    print(f"| 3 upload to hub with SHA-256 | `{c.get('upload', '-')}` · size on hub matches: {c.get('recording_on_hub')} | {yn(c.get('upload_ok'))} |")
+    st = c.get("transcript_status") or "none"
+    print(f"| 4 transcript (Avanegar, split channels) | status `{st}`, turns {c.get('turns', 0)} | {yn(True if c.get('turns') else None)} |")
+    if "left_secretary_likeness" in c:
+        print(f"| 5 speaker per channel | left→secretary {pc(c.get('left_secretary_likeness'))}, right→customer {pc(c.get('right_customer_likeness'))}, swapped: {c.get('labels_swapped')} | {yn(not c.get('labels_swapped') and c.get('left_secretary_likeness', 0) >= 0.6 and c.get('right_customer_likeness', 0) >= 0.6)} |")
+    if "summary_source" in c:
+        print(f"| 6 summary | source `{c.get('summary_source')}`, facts found {pc(c.get('summary_facts_found'))} {c.get('summary_facts')} | {yn(c.get('summary_facts_found', 0) >= 0.5)} |")
+        print(f"\nSummary overview: {c.get('summary_overview') or '-'}")
+    print(f"| 7 talk time on hub | {c.get('talk_seconds_on_hub', '-')} s | {yn(c.get('talk_seconds_on_hub', 0) > 0)} |")
+    if c.get("error"): print(f"\nchain error: `{c['error']}`")
+    if c.get("recording_ok") is not True or c.get("upload_ok") is not True:
+        ok = False   # links 2-3 are ours and must pass; 4-6 depend on the Avanegar key and are reported
 print()
 sys.exit(0 if ok else 1)
 PY

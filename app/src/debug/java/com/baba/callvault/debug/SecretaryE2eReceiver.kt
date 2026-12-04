@@ -50,11 +50,12 @@ class SecretaryE2eReceiver : BroadcastReceiver() {
         val lines = intent.getStringExtra("lines").orEmpty().split('|').map { it.trim() }.filter { it.isNotEmpty() }
         if (lines.isEmpty()) { Log.i(TAG, "settings saved; no lines to test"); return }
         val voice = intent.getStringExtra("voice") == "1"
+        val chainWait = intent.getStringExtra("chain")?.toIntOrNull() ?: 0     // seconds to wait for transcript + summary; 0 = no chain test
         File(app.filesDir, "secretary-e2e.json").delete()
-        Thread({ run(app, prefs.getAvanegarServerUrl(), prefs.getAvanegarDeviceKey(), lines, voice) }, "secretary-e2e").start()
+        Thread({ run(app, prefs.getAvanegarServerUrl(), prefs.getAvanegarDeviceKey(), lines, voice, chainWait) }, "secretary-e2e").start()
     }
 
-    private fun run(app: Context, url: String, key: String, lines: List<String>, voice: Boolean) {
+    private fun run(app: Context, url: String, key: String, lines: List<String>, voice: Boolean, chainWait: Int) {
         val out = JSONObject().put("hub", url).put("started_at", System.currentTimeMillis())
         val turns = JSONArray()
         try {
@@ -65,7 +66,8 @@ class SecretaryE2eReceiver : BroadcastReceiver() {
             if (voice) {
                 val keys = session.speech ?: throw IllegalStateException("voice test: the hub gave no Soniox keys")
                 out.put("mode", "voice")
-                runVoice(app, hub, session, keys, lines, out, turns)
+                val pieces = runVoice(app, hub, session, keys, lines, out, turns)
+                if (chainWait > 0) CallChainTest.run(File(app.filesDir, "audio"), url, key, pieces, out, chainWait)
                 out.put("turns", turns)
                 File(app.filesDir, "secretary-e2e.json").writeText(out.toString(2))
                 Log.i(TAG, "RESULT " + out.toString())
@@ -119,7 +121,7 @@ class SecretaryE2eReceiver : BroadcastReceiver() {
     }
 
     private fun runVoice(app: Context, hub: SecretaryHubClient, session: SecretaryHubClient.Session,
-                         keys: SecretaryHubClient.SpeechKeys, lines: List<String>, out: JSONObject, turns: JSONArray) {
+                         keys: SecretaryHubClient.SpeechKeys, lines: List<String>, out: JSONObject, turns: JSONArray): List<CallChainTest.Piece> {
         val cache = File(app.filesDir, "customer").apply { mkdirs() }
         val audio = File(app.filesDir, "audio").apply { mkdirs(); listFiles()?.forEach { it.delete() } }
         val secVoice = keys.voice?.takeIf { it.isNotBlank() } ?: com.baba.callvault.integrations.secretary.Soniox.DEFAULT_VOICE
@@ -166,6 +168,7 @@ class SecretaryE2eReceiver : BroadcastReceiver() {
         out.put("greeting", session.say)
         if (spoken.poll(40, TimeUnit.SECONDS) == null) out.put("error", "greeting was not spoken within 40 s")
         val customer = JSONArray()
+        val custPcm = mutableListOf<ByteArray>()
         var made = 0
         var reused = 0
         for ((i, line) in lines.withIndex()) {
@@ -175,6 +178,7 @@ class SecretaryE2eReceiver : BroadcastReceiver() {
             val f = File(cache, "$name.pcm")
             if (!f.exists() || f.length() == 0L) { f.writeBytes(SyntheticVoice.speak(keys, line, custVoice, 16_000)); made++ } else reused++
             val pcm = f.readBytes()
+            custPcm.add(pcm)
             SyntheticVoice.wav(File(audio, "%02d-customer.wav".format(i * 2 + 1)), pcm, 16_000)
             val before = heard.size
             feed.push(pcm)
@@ -200,10 +204,17 @@ class SecretaryE2eReceiver : BroadcastReceiver() {
                 .put("seconds", pcm.size / 2.0 / tape.sampleRate))
         }
         out.put("customer_recognition", customer).put("secretary_round_trip", trip)
+        // for the call-chain test: the whole call in order, secretary (greeting, answers) and customer in turn
+        val pieces = mutableListOf<CallChainTest.Piece>()
+        utter.forEachIndexed { i, pcm ->
+            if (pcm.isNotEmpty()) pieces.add(CallChainTest.Piece(true, said.getOrNull(i).orEmpty(), SyntheticVoice.resample(pcm, tape.sampleRate, 16_000)))
+            custPcm.getOrNull(i)?.let { pieces.add(CallChainTest.Piece(false, lines[i], it)) }
+        }
         fun avg(a: JSONArray) = if (a.length() == 0) 0.0 else (0 until a.length()).sumOf { a.getJSONObject(it).getDouble("likeness") } / a.length()
         out.put("customer_likeness_avg", avg(customer)).put("secretary_likeness_avg", avg(trip))
         out.put("ok", !out.has("error") && !out.has("stt_error") && turns.length() > 0 && avg(customer) >= 0.6 && avg(trip) >= 0.6)
         loop.shutdown(); io.shutdown()
+        return pieces
     }
 
     private fun <T> state(loop: java.util.concurrent.ExecutorService, read: () -> T): T =
