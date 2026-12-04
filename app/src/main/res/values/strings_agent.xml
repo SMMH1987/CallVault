@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Voice agent (secretary) settings. English and Persian only, like strings_avanegar.xml. -->
+<resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="MissingTranslation">
+    <string name="agent_section_title">Voice agent (secretary)</string>
+    <string name="agent_server_url_label">Agent server address</string>
+    <string name="agent_server_url_hint">The server the web dashboard uses. Profiles are kept there, not on this phone.</string>
+    <string name="agent_token_label">Agent server token</string>
+    <string name="agent_open_editor_label">Agent profiles and settings</string>
+    <string name="agent_open_editor_value">Model, voice, speed, scenario, turn detection, speech style</string>
+    <string name="agent_needs_setup">Enter the agent server address and token first.</string>
+    <string name="agent_profiles_title">Agent profiles</string>
+    <string name="agent_profiles_source_note">These are the same profiles as the web dashboard. A change here shows there, and the other way round.</string>
+    <string name="agent_close">Close</string>
+    <string name="agent_back">Back</string>
+    <string name="agent_retry">Try again</string>
+    <string name="agent_load_failed">Could not reach the agent server: %1$s</string>
+    <string name="agent_no_profiles">The server has no profiles yet.</string>
+    <string name="agent_new_profile">New profile</string>
+    <string name="agent_active_badge">Active</string>
+    <string name="agent_schema_cached">The server is not sending its settings list; showing the copy saved on this phone.</string>
+    <string name="agent_schema_builtin">The server does not send its settings list yet; showing the app\'s built-in list. Some settings may be missing.</string>
+    <string name="agent_profile_id_label">Profile id (English letters, digits, - and _)</string>
+    <string name="agent_scenario_label">Scenario</string>
+    <string name="agent_custom_count">%1$d settings changed by hand (marked ✎)</string>
+    <string name="agent_save">Save on server</string>
+    <string name="agent_make_active">Use for calls</string>
+    <string name="agent_saved">Saved on the server.</string>
+    <string name="agent_now_active">Calls now use this profile.</string>
+    <string name="agent_invalid">Some values are not accepted. See the red notes.</string>
+    <string name="agent_save_failed">Not saved: %1$s</string>
+    <string name="agent_conflict_title">Changed elsewhere</string>
+    <string name="agent_conflict_body">This profile was saved from the dashboard (or another phone) after you opened it.</string>
+    <string name="agent_conflict_take_server">Show the server\'s copy</string>
+    <string name="agent_conflict_keep_mine">Keep my changes</string>
+    <string name="agent_one_per_line">One item per line</string>
+</resources>
