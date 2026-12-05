@@ -16,4 +16,7 @@
     <string name="hub_permissions_body">هنوز %1$d مجوز برای ضبط، منشی هوشمند و پیامک پیگیری لازم است.</string>
     <string name="hub_permissions_grant">اجازه به همه</string>
     <string name="hub_ready">وصل به %1$s · همهٔ مجوزها داده شده</string>
+    <string name="wizard_hamdabir_title">اتصال به همدبیر</string>
+    <string name="wizard_hamdabir_subtitle">با یک اسکن، این گوشی به شرکت شما وصل می‌شود و همهٔ مجوزها یک‌جا خواسته می‌شود. بعداً از صفحهٔ اصلی هم می‌شود.</string>
+    <string name="wizard_finish_recommended">بقیه را با تنظیمات پیشنهادی تمام کن</string>
 </resources>

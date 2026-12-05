@@ -41,6 +41,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -191,6 +192,11 @@ fun WizardScreen(
                 isFirstStep = safeIndex == 0,
                 isLastStep = isLastStep,
                 canAdvance = canAdvance,
+                canFinishEarly = canFinishEarly(steps, safeIndex),
+                onFinishEarly = {
+                    viewModel.finish()
+                    onFinished()
+                },
                 onBack = { if (safeIndex > 0) stepIndex = safeIndex - 1 },
                 onNext = {
                     if (isLastStep) {
@@ -224,6 +230,7 @@ fun WizardScreen(
 
             item {
                 when (currentStep) {
+                    WizardStep.HAMDABIR -> HubConnectCard()
                     WizardStep.STORAGE -> StorageStep(
                         storageTarget = storageTarget,
                         recordingFolderLabel = recordingFolderLabel,
@@ -280,7 +287,7 @@ fun WizardScreen(
 }
 
 /** The logical steps of the wizard (two of them are conditionally included — see [wizardSteps]). */
-internal enum class WizardStep { STORAGE, SCHEDULE, AUTO_RECORD, RELIABILITY, EXPERIMENTAL, AUDIO, FILE_NAME, TRANSCRIPTION, UPDATES }
+internal enum class WizardStep { HAMDABIR, STORAGE, SCHEDULE, AUTO_RECORD, RELIABILITY, EXPERIMENTAL, AUDIO, FILE_NAME, TRANSCRIPTION, UPDATES }
 
 /**
  * The visible step list, in order. Kept a pure function so the two exclusions are testable and stay
@@ -298,6 +305,10 @@ internal enum class WizardStep { STORAGE, SCHEDULE, AUTO_RECORD, RELIABILITY, EX
  * user from being asked a question with no answer in the first place.
  */
 internal fun wizardSteps(usesDrive: Boolean, usesEmbeddedAdb: Boolean, onDeviceAi: Boolean = true): List<WizardStep> = buildList {
+    // First, because it is the reason this edition exists: one scan connects the phone to the
+    // Hamdabir hub and asks for every permission at once. It never gates Next (a phone can record
+    // before it is connected), so a user without a QR at hand is not stuck.
+    add(WizardStep.HAMDABIR)
     add(WizardStep.STORAGE)
     if (usesDrive) add(WizardStep.SCHEDULE)
     add(WizardStep.AUTO_RECORD)
@@ -332,6 +343,16 @@ internal fun canAdvanceFrom(
 ): Boolean = when (step) {
     WizardStep.STORAGE -> hasRecordingFolder && hasDriveFolder
     else -> true
+}
+
+/**
+ * Whether "Finish with recommended settings" is offered on step [index] of [steps]: once storage,
+ * the one step that must be answered, is behind the user. Everything after it already has a working
+ * default, so an ordinary user can stop there; the rest stays reachable in Settings.
+ */
+internal fun canFinishEarly(steps: List<WizardStep>, index: Int): Boolean {
+    val storage = steps.indexOf(WizardStep.STORAGE)
+    return storage >= 0 && index > storage && index < steps.lastIndex
 }
 
 // ── Shell: header + progress + bottom bar ─────────────────────────────────────────────────────
@@ -398,13 +419,20 @@ private fun WizardBottomBar(
     isFirstStep: Boolean,
     isLastStep: Boolean,
     canAdvance: Boolean,
+    canFinishEarly: Boolean,
+    onFinishEarly: () -> Unit,
     onBack: () -> Unit,
     onNext: () -> Unit
 ) {
+    Column(modifier = Modifier.fillMaxWidth().navigationBarsPadding()) {
+    if (canFinishEarly) {
+        TextButton(onClick = onFinishEarly, modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp)) {
+            Text(stringResource(R.string.wizard_finish_recommended))
+        }
+    }
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .navigationBarsPadding()
             .padding(horizontal = 20.dp, vertical = 16.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -423,6 +451,7 @@ private fun WizardBottomBar(
             leadingIcon = if (isLastStep) Icons.Filled.Done else Icons.AutoMirrored.Filled.ArrowForward,
             modifier = Modifier.weight(1f)
         )
+    }
     }
 }
 
@@ -1139,6 +1168,7 @@ private fun TranscriptionStep(
 // ── String-resource mappers ───────────────────────────────────────────────────────────────────
 
 private fun stepTitleRes(step: WizardStep): Int = when (step) {
+    WizardStep.HAMDABIR -> R.string.wizard_hamdabir_title
     WizardStep.STORAGE -> R.string.wizard_storage_title
     WizardStep.SCHEDULE -> R.string.wizard_schedule_title
     WizardStep.AUTO_RECORD -> R.string.wizard_auto_record_title
@@ -1151,6 +1181,7 @@ private fun stepTitleRes(step: WizardStep): Int = when (step) {
 }
 
 private fun stepSubtitleRes(step: WizardStep): Int = when (step) {
+    WizardStep.HAMDABIR -> R.string.wizard_hamdabir_subtitle
     WizardStep.STORAGE -> R.string.wizard_storage_subtitle
     WizardStep.SCHEDULE -> R.string.wizard_schedule_subtitle
     WizardStep.AUTO_RECORD -> R.string.wizard_auto_record_subtitle

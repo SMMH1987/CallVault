@@ -17,4 +17,7 @@
     <string name="hub_permissions_body">%1$d permissions are still needed for recording, the AI secretary and SMS follow-ups.</string>
     <string name="hub_permissions_grant">Allow all</string>
     <string name="hub_ready">Connected to %1$s · all permissions granted</string>
+    <string name="wizard_hamdabir_title">Connect to Hamdabir</string>
+    <string name="wizard_hamdabir_subtitle">One scan connects this phone to your company and asks for every permission at once. You can also do it later from the home screen.</string>
+    <string name="wizard_finish_recommended">Finish with recommended settings</string>
 </resources>
