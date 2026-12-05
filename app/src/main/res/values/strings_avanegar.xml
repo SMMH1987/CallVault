@@ -2,8 +2,8 @@
 <!-- Settings for this fork's upload to the Avanegar server. Shipped in English and Persian only: the
      fork is for a Persian-speaking company, so other locales fall back to English on purpose. -->
 <resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="MissingTranslation">
-    <string name="avanegar_section_title">Avanegar server</string>
-    <string name="avanegar_upload_label">Send recordings to Avanegar</string>
+    <string name="avanegar_section_title">Hamdabir connection</string>
+    <string name="avanegar_upload_label">Send recordings to Hamdabir</string>
     <string name="avanegar_upload_description">Each finished call is sent with its details file, to be transcribed and summarised on the server. A call that cannot be sent yet waits on the phone.</string>
     <string name="avanegar_needs_setup">Enter the server address and this phone\'s device key first.</string>
     <string name="avanegar_server_url_label">Server address</string>

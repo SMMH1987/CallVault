@@ -11,6 +11,7 @@ package com.baba.callvault
 import android.content.Intent
 import android.os.Bundle
 import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.biometric.BiometricPrompt
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -21,6 +22,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.core.content.ContextCompat
 import com.baba.callvault.data.AppPreferences
 import com.baba.callvault.integrations.hub.HubCallLogWorker
+import com.baba.callvault.integrations.hub.HubPairing
 import com.baba.callvault.integrations.hub.PairLink
 import com.baba.callvault.system.AppLock
 import com.baba.callvault.ui.theme.CallVaultTheme
@@ -36,6 +38,9 @@ import com.baba.callvault.utils.AppLogger
  * is on the confirmation also needs the fingerprint or screen lock. The key is never shown or logged.
  */
 class PairActivity : AppCompatActivity() {
+
+    // Registered as a field: an activity-result launcher must exist before the activity starts.
+    private val askPermissions = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { openApp() }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -91,6 +96,14 @@ class PairActivity : AppCompatActivity() {
         prefs.setAvanegarUploadEnabled(true)
         HubCallLogWorker.schedule(this)
         AppLogger.i(TAG, "Paired with hub ${pair.host}")
+        // Straight on to every permission the hub features need, in one system dialog, so a new user
+        // never has to find them one by one in Android's settings. Refusals are fine: the home card
+        // shows what is still missing and offers the same button again.
+        val missing = HubPairing.missingPermissions(this)
+        if (missing.isEmpty()) openApp() else askPermissions.launch(missing.toTypedArray())
+    }
+
+    private fun openApp() {
         startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         finish()
     }

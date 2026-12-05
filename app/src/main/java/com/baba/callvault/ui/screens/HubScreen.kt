@@ -107,6 +107,9 @@ fun HubScreen(
             horizontalArrangement = Arrangement.spacedBy(10.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
+            // Hamdabir setup first: until the phone is connected and allowed, nothing else here works.
+            item(span = { GridItemSpan(HUB_COLUMNS) }) { HubConnectCard() }
+
             item(span = { GridItemSpan(HUB_COLUMNS) }) { statusCards() }
 
             item(span = { GridItemSpan(HUB_COLUMNS) }) {

@@ -193,6 +193,7 @@ android {
         externalNativeBuild {
             cmake {
                 arguments += "-DCALLVAULT_ON_DEVICE_AI=${if (onDeviceAi) "ON" else "OFF"}"
+                arguments += "-DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON"
             }
         }
 
@@ -460,6 +461,9 @@ dependencies {
 
     // OkHttp: WebSocket client for the live secretary (Soniox real-time speech-to-text and text-to-speech).
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
+    // In-app QR scan for hub pairing. Google's code scanner runs in Play services, so the app needs
+    // NO camera permission; the scan UI is downloaded once by Play services (see the manifest).
+    implementation("com.google.android.gms:play-services-code-scanner:16.1.0")
 
     // WorkManager: reliable background task execution for post-call Drive copy.
     implementation("androidx.work:work-runtime-ktx:2.10.0")
@@ -479,7 +483,8 @@ dependencies {
     // Conscrypt (org.conscrypt.OpenSSLProvider) for TLSv1.3 + exportKeyingMaterial. Without it,
     // pairing falls back to the platform Conscrypt and fails on Android 14+/OEM builds with
     // NoSuchMethodException: com.android.org.conscrypt.Conscrypt.exportKeyingMaterial.
-    implementation("org.conscrypt:conscrypt-android:2.5.2")
+    // 2.5.3: its libconscrypt_jni.so is 16 KB page aligned (2.5.2 failed Android 16's check).
+    implementation("org.conscrypt:conscrypt-android:2.5.3")
 
     // Test harness
     testImplementation("junit:junit:4.13.2")

@@ -5,4 +5,16 @@
     <string name="pair_body_replace">This phone is already connected to a hub. It will switch to %1$s. Continue only if this QR came from your own hub dashboard.</string>
     <string name="pair_confirm">Connect</string>
     <string name="pair_invalid">This link is not a valid pairing code. Make a new phone in the hub dashboard and scan its QR again.</string>
+    <!-- Home setup card and the in-app QR scan (HubConnectCard, HubPairing). -->
+    <string name="hub_connect_title">Connect to Hamdabir</string>
+    <string name="hub_connect_body">Open your Hamdabir dashboard on a computer, go to Organization → Phones → New phone, and scan the QR it shows. Nothing to type.</string>
+    <string name="hub_connect_scan">Scan the dashboard QR</string>
+    <string name="hub_connect_scan_settings_hint">Fills the address and key below in one step</string>
+    <string name="hub_connect_paste">Paste a pairing link</string>
+    <string name="hub_connect_paste_hint">For phones that cannot scan: paste the hamdabir://pair… link your administrator sent you.</string>
+    <string name="hub_scan_unavailable">The scanner is not available on this phone yet. Try again in a minute, or use Paste a pairing link.</string>
+    <string name="hub_connected_title">Connected to %1$s</string>
+    <string name="hub_permissions_body">%1$d permissions are still needed for recording, the AI secretary and SMS follow-ups.</string>
+    <string name="hub_permissions_grant">Allow all</string>
+    <string name="hub_ready">Connected to %1$s · all permissions granted</string>
 </resources>
