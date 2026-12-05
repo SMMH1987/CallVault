@@ -908,10 +908,34 @@ object AdbShell {
     }
 
     /**
+     * Once this phone is paired with the Hamdabir hub, grant the runtime permissions the hub features
+     * need (microphone, phone, call log, contacts, SMS, notifications) through our own ADB shell, so the
+     * user never has to tap through them: the shell may `pm grant` any runtime permission an app
+     * declares. Cheap on the hot path (returns at once when nothing is missing), read back afterwards
+     * rather than believed, and harmless when refused: the in-app "Allow all" dialog stays the fallback.
+     * Hard-restricted permissions (SMS, call log) can be refused on some builds; that is logged.
+     */
+    private fun grantHubPermissionsIfNeeded(context: Context) {
+        val prefs = AppPreferences(context)
+        if (prefs.getAvanegarServerUrl().isEmpty() || prefs.getAvanegarDeviceKey().isEmpty()) return
+        val missing = com.baba.callvault.integrations.hub.HubPairing.missingPermissions(context)
+        if (missing.isEmpty()) return
+        val pkg = context.packageName
+        val cmd = missing.joinToString("; ") { "pm grant $pkg $it" }
+        val output = runCatching {
+            openShell(context, cmd).use { s -> s.openInputStream().bufferedReader().use { it.readText() } }
+        }.onFailure { AppLogger.w(TAG, "Self-grant of hub permissions failed: ${it.message}") }.getOrDefault("")
+        val still = com.baba.callvault.integrations.hub.HubPairing.missingPermissions(context)
+        AppLogger.i(TAG, "Hub permissions self-granted: ${missing.size - still.size}/${missing.size}" +
+            if (still.isEmpty()) "" else "; still missing ${still.map { it.substringAfterLast('.') }}: ${output.trim().take(200)}")
+    }
+
+    /**
      * While connected, grant ourselves WRITE_SECURE_SETTINGS via our own ADB shell so we can
      * re-enable Wireless debugging on future boots. Idempotent; no-op once already granted.
      */
     private fun grantSecureSettingsIfNeeded(context: Context) {
+        grantHubPermissionsIfNeeded(context)
         if (hasWriteSecureSettings(context)) return
         // READ the command's output, don't just drain it: several OEMs refuse a grant from the shell, and the
         // refusal arrives as a SecurityException on this stream. Without it, a user whose phone blocks the
