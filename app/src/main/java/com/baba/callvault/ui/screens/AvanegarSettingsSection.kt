@@ -14,6 +14,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Cloud
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.PhoneInTalk
+import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.Smartphone
 import androidx.compose.material.icons.filled.Wifi
@@ -34,6 +35,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import com.baba.callvault.R
 import com.baba.callvault.data.AppPreferences
 import com.baba.callvault.integrations.avanegar.AvanegarClient
+import com.baba.callvault.integrations.hub.HubPairing
 import com.baba.callvault.system.remoteconfig.RemoteConfigWorker
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -67,6 +69,13 @@ internal fun AvanegarSection(preferences: AppPreferences, expanded: Boolean, onT
     val needsSetup = url.isEmpty() || key.isEmpty()
 
     SettingsSection(title = stringResource(R.string.avanegar_section_title), expanded = expanded, onToggle = onToggle) {
+        // The easy way first: one scan fills the address and the key below.
+        NavigationRow(
+            icon = Icons.Filled.QrCodeScanner,
+            label = stringResource(R.string.hub_connect_scan),
+            value = stringResource(R.string.hub_connect_scan_settings_hint),
+            onClick = { HubPairing.scan(context) },
+        )
         SettingsToggleRow(
             label = stringResource(R.string.avanegar_upload_label),
             description = stringResource(

@@ -193,6 +193,7 @@ android {
         externalNativeBuild {
             cmake {
                 arguments += "-DCALLVAULT_ON_DEVICE_AI=${if (onDeviceAi) "ON" else "OFF"}"
+                arguments += "-DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON"
             }
         }
 
@@ -235,6 +236,19 @@ android {
                 keyAlias = System.getenv("KEY_ALIAS") ?: throw GradleException("Key alias not provided for release signing. env variable: KEY_ALIAS")
                 keyPassword = System.getenv("KEY_PASSWORD") ?:throw GradleException("Key password not provided for release signing. env variable: KEY_PASSWORD")
 
+            }
+        }
+        // Fixed debug key on CI. AGP does not reliably pick up ~/.android/debug.keystore on the runners
+        // (5 Dec 2026: two CI builds an hour apart were signed with different keys, so Android refused
+        // to update one over the other and the A56 had to uninstall). The workflows decode the
+        // DEBUG_KEYSTORE_B64 secret to a file and point DEBUG_KEYSTORE_FILE at it; then every debug
+        // build is signed with that one key, explicitly.
+        create("ci-debug") {
+            System.getenv("DEBUG_KEYSTORE_FILE")?.takeIf { file(it).exists() }?.let {
+                storeFile = file(it)
+                storePassword = "android"
+                keyAlias = "androiddebugkey"
+                keyPassword = "android"
             }
         }
         // Local release signing (maintainer machine). Same key/creds as the app's historical debug
@@ -290,6 +304,9 @@ android {
         // everywhere. Plain `installDebug` is likewise unaffected, so the normal
         // reinstall-over-the-top dev loop still works.
         debug {
+            if (System.getenv("DEBUG_KEYSTORE_FILE")?.let { file(it).exists() } == true) {
+                signingConfig = signingConfigs.getByName("ci-debug")
+            }
             if (isolateTestApp) {
                 applicationIdSuffix = ".instrtest"
                 // Two installs cannot share a ContentProvider authority. Only the isolated build
@@ -460,6 +477,9 @@ dependencies {
 
     // OkHttp: WebSocket client for the live secretary (Soniox real-time speech-to-text and text-to-speech).
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
+    // In-app QR scan for hub pairing. Google's code scanner runs in Play services, so the app needs
+    // NO camera permission; the scan UI is downloaded once by Play services (see the manifest).
+    implementation("com.google.android.gms:play-services-code-scanner:16.1.0")
 
     // WorkManager: reliable background task execution for post-call Drive copy.
     implementation("androidx.work:work-runtime-ktx:2.10.0")
@@ -479,7 +499,8 @@ dependencies {
     // Conscrypt (org.conscrypt.OpenSSLProvider) for TLSv1.3 + exportKeyingMaterial. Without it,
     // pairing falls back to the platform Conscrypt and fails on Android 14+/OEM builds with
     // NoSuchMethodException: com.android.org.conscrypt.Conscrypt.exportKeyingMaterial.
-    implementation("org.conscrypt:conscrypt-android:2.5.2")
+    // 2.5.3: its libconscrypt_jni.so is 16 KB page aligned (2.5.2 failed Android 16's check).
+    implementation("org.conscrypt:conscrypt-android:2.5.3")
 
     // Test harness
     testImplementation("junit:junit:4.13.2")

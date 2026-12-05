@@ -3,6 +3,12 @@
 cmake_minimum_required(VERSION 3.22.1)
 project(audiohandoff)
 
+# Android 15+ devices may run with 16 KB memory pages (https://developer.android.com/16kb-page-size).
+# A library whose LOAD segments are aligned to 4 KB fails Android 16's install-time check and shows
+# "This app isn't 16 KB-compatible". Align every shared library built here to 16 KB; 16 KB alignment
+# also loads fine on 4 KB-page devices, so there is no downside.
+set(CMAKE_SHARED_LINKER_FLAGS "${CMAKE_SHARED_LINKER_FLAGS} -Wl,-z,max-page-size=16384")
+
 add_library(audiohandoff SHARED audiohandoff.cpp)
 
 find_library(log-lib log)

@@ -93,6 +93,11 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.CallVault">
         <!-- MainActivity must be run when Android want to show the application UI (with the app launcher) -->
+        <!-- Play services downloads the QR scanner UI when the app is installed, not at the first tap. -->
+        <meta-data
+            android:name="com.google.mlkit.vision.DEPENDENCIES"
+            android:value="barcode_ui" />
+
         <activity
             android:name=".MainActivity"
             android:exported="true"

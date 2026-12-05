@@ -14,6 +14,15 @@ class PairLinkTest {
         assertEquals("hamdabir-staging.co-ir.com", p.host)
     }
 
+    @Test fun readsTheSingleUseCodeLink() {
+        val code = "hdp_" + "c".repeat(43)
+        val p = PairLink.parse("hamdabir://pair?url=https%3A%2F%2Fhub.example&code=$code")!!
+        assertEquals(code, p.code)
+        assertNull(p.key)
+        assertNull(PairLink.parse("hamdabir://pair?url=https%3A%2F%2Fhub.example&code=$code&key=$key"))  // both
+        assertNull(PairLink.parse("hamdabir://pair?url=https%3A%2F%2Fhub.example&code=hdv_${"c".repeat(43)}"))
+    }
+
     @Test fun emulatorLoopbackMayUseHttp() {
         assertEquals("http://10.0.2.2:8000", PairLink.parse("hamdabir://pair?url=http%3A%2F%2F10.0.2.2%3A8000&key=$key")!!.url)
     }
