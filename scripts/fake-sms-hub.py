@@ -11,7 +11,10 @@ STATE = {"status": [], "inbound": [], "leased": 0, "config_reads": 0}
 CONFIG = {"enabled": True, "dry_run": False, "test_phones": [], "daily_cap": 40, "min_gap_seconds": 20,
           "inbound_senders": ["BankTest"], "default_sim_slot": None, "customer_sms": True,
           "customer_sms_slots": [0], "private_numbers": ["09129998888"]}
-MSG = {"id": "e2e-1", "to": TO, "text": "Hamdabir two-emulator test 1", "sim_slot": None, "kind": "transactional"}
+# two addressing forms for the same phone B, to see which one the emulator radio routes
+MSGS = [{"id": "e2e-1", "to": TO, "text": "Hamdabir two-emulator test 1", "sim_slot": None, "kind": "transactional"},
+        {"id": "e2e-2", "to": "1555521" + TO[-4:], "text": "Hamdabir two-emulator test 2", "sim_slot": None,
+         "kind": "transactional"}]
 
 
 class H(BaseHTTPRequestHandler):
@@ -28,10 +31,10 @@ class H(BaseHTTPRequestHandler):
             STATE["config_reads"] += 1
             return self._send(CONFIG)
         if self.path.startswith("/v1/sms/outbox"):
-            done = any(s.get("id") == MSG["id"] for s in STATE["status"])
-            if not done:
-                STATE["leased"] += 1
-            return self._send({"messages": [] if done else [MSG]})
+            seen = {s.get("id") for s in STATE["status"]}
+            todo = [m for m in MSGS if m["id"] not in seen]
+            STATE["leased"] += len(todo)
+            return self._send({"messages": todo[:1]})
         if self.path == "/_state":
             return self._send(STATE)
         self._send({"detail": "not found"}, 404)
