@@ -46,6 +46,10 @@ jobs:
           if [ -z "$DEBUG_KEYSTORE_B64" ]; then echo "No DEBUG_KEYSTORE_B64 secret; using a fresh debug key"; exit 0; fi
           mkdir -p ~/.android
           echo "$DEBUG_KEYSTORE_B64" | base64 -d > ~/.android/debug.keystore
+          cp ~/.android/debug.keystore "$RUNNER_TEMP/debug.keystore"
+          echo "DEBUG_KEYSTORE_FILE=$RUNNER_TEMP/debug.keystore" >> "$GITHUB_ENV"
+          # The certificate fingerprint is public; printing it lets anyone check two builds share a key.
+          keytool -list -v -keystore "$RUNNER_TEMP/debug.keystore" -storepass android -alias androiddebugkey | grep -m1 "SHA256:" || true
 
       - name: Build Debug APK
         run: ./gradlew assembleFullDebug -PversionCode=${{ github.run_number }} -PciBuildNumber=${{ github.run_id }} --no-daemon

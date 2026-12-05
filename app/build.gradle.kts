@@ -238,6 +238,19 @@ android {
 
             }
         }
+        // Fixed debug key on CI. AGP does not reliably pick up ~/.android/debug.keystore on the runners
+        // (5 Dec 2026: two CI builds an hour apart were signed with different keys, so Android refused
+        // to update one over the other and the A56 had to uninstall). The workflows decode the
+        // DEBUG_KEYSTORE_B64 secret to a file and point DEBUG_KEYSTORE_FILE at it; then every debug
+        // build is signed with that one key, explicitly.
+        create("ci-debug") {
+            System.getenv("DEBUG_KEYSTORE_FILE")?.takeIf { file(it).exists() }?.let {
+                storeFile = file(it)
+                storePassword = "android"
+                keyAlias = "androiddebugkey"
+                keyPassword = "android"
+            }
+        }
         // Local release signing (maintainer machine). Same key/creds as the app's historical debug
         // keystore (default alias/password), so the cert matches every prior release.
         create("local-release") {
@@ -291,6 +304,9 @@ android {
         // everywhere. Plain `installDebug` is likewise unaffected, so the normal
         // reinstall-over-the-top dev loop still works.
         debug {
+            if (System.getenv("DEBUG_KEYSTORE_FILE")?.let { file(it).exists() } == true) {
+                signingConfig = signingConfigs.getByName("ci-debug")
+            }
             if (isolateTestApp) {
                 applicationIdSuffix = ".instrtest"
                 // Two installs cannot share a ContentProvider authority. Only the isolated build
