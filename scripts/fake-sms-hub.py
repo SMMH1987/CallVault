@@ -34,7 +34,7 @@ class H(BaseHTTPRequestHandler):
             seen = {s.get("id") for s in STATE["status"]}
             todo = [m for m in MSGS if m["id"] not in seen]
             STATE["leased"] += len(todo)
-            return self._send({"messages": todo[:1]})
+            return self._send({"messages": todo})
         if self.path == "/_state":
             return self._send(STATE)
         self._send({"detail": "not found"}, 404)

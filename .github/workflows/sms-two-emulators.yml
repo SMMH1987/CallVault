@@ -15,8 +15,9 @@ concurrency:
 
 jobs:
   sms:
-    # Android 14 uses the newer "modem simulator" radio; Android 11 still has the classic emulator
-    # radio. Running both shows whether a missed A->B SMS is the radio's routing or the app.
+    # API 30 (Android 11) has the classic emulator radio, which routes an SMS between two emulators: the
+    # A->B delivery check runs there. API 34's "modem simulator" does not route between instances, so
+    # there A->B is SKIP and the job checks sending, incoming classification and sim_slot.
     name: SMS between two emulators (API ${{ matrix.api }})
     strategy:
       fail-fast: false
