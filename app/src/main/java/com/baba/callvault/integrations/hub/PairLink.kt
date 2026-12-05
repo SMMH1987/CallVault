@@ -13,7 +13,8 @@ import java.net.URLDecoder
 
 /**
  * The pairing link the hub prints as a QR when a phone is added:
- * `hamdabir://pair?url=https://hub.example&key=hdv_...`.
+ * `hamdabir://pair?url=https://hub.example&code=hdp_...` (current: a single-use, short-lived code the
+ * app trades for its own key at POST /v1/pair/claim), or the older `...&key=hdv_...` (the key itself).
  *
  * Plain JVM code (no android.net.Uri) so it is unit-tested without a device. It is strict on purpose:
  * any app or web page can open a `hamdabir://` link, so a link that would point the phone's recordings
@@ -21,11 +22,13 @@ import java.net.URLDecoder
  * even asked. Plain HTTP is allowed only for the emulator's and the phone's own loopback addresses.
  */
 object PairLink {
-    data class Pair(val url: String, val key: String) {
+    /** Exactly one of [key] and [code] is set. */
+    data class Pair(val url: String, val key: String?, val code: String? = null) {
         val host: String get() = URI(url).host.orEmpty()
     }
 
     private val KEY = Regex("^hdv_[A-Za-z0-9_-]{16,200}$")
+    private val CODE = Regex("^hdp_[A-Za-z0-9_-]{16,200}$")
     private val LOCAL = setOf("10.0.2.2", "127.0.0.1", "localhost")
 
     fun parse(link: String?): Pair? {
@@ -36,8 +39,11 @@ object PairLink {
             if (i <= 0) null else it.substring(0, i) to URLDecoder.decode(it.substring(i + 1), "UTF-8")
         }?.toMap() ?: return null
         val key = q["key"]?.trim().orEmpty()
+        val code = q["code"]?.trim().orEmpty()
         val url = q["url"]?.trim()?.trimEnd('/').orEmpty()
-        if (!KEY.matches(key)) return null
+        val hasKey = KEY.matches(key)
+        val hasCode = CODE.matches(code)
+        if (hasKey == hasCode) return null   // neither, or both: not a link the hub makes
         val server = runCatching { URI(url) }.getOrNull() ?: return null
         val host = server.host ?: return null
         val ok = when (server.scheme?.lowercase()) {
@@ -46,6 +52,6 @@ object PairLink {
             else -> false
         }
         if (!ok || server.userInfo != null || server.rawQuery != null || server.rawFragment != null) return null
-        return Pair(url, key)
+        return if (hasCode) Pair(url, key = null, code = code) else Pair(url, key = key)
     }
 }

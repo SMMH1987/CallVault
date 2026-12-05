@@ -20,4 +20,5 @@
     <string name="wizard_hamdabir_title">Connect to Hamdabir</string>
     <string name="wizard_hamdabir_subtitle">One scan connects this phone to your company and asks for every permission at once. You can also do it later from the home screen.</string>
     <string name="wizard_finish_recommended">Finish with recommended settings</string>
+    <string name="pair_claim_failed">Could not connect: %1$s</string>
 </resources>

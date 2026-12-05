@@ -75,6 +75,8 @@ class HubCallLogWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker
         val client = Hub.client(applicationContext) ?: return Result.success()
         return try {
             syncCallLog(applicationContext, client)
+            // Dashboard changes to the company's phone setup arrive with every sync (no second scan).
+            HubSetup.refresh(applicationContext)
             Result.success()
         } catch (e: IOException) {
             AppLogger.w(TAG, "Call log sync failed, will retry: ${e.message}")

@@ -19,4 +19,5 @@
     <string name="wizard_hamdabir_title">اتصال به همدبیر</string>
     <string name="wizard_hamdabir_subtitle">با یک اسکن، این گوشی به شرکت شما وصل می‌شود و همهٔ مجوزها یک‌جا خواسته می‌شود. بعداً از صفحهٔ اصلی هم می‌شود.</string>
     <string name="wizard_finish_recommended">بقیه را با تنظیمات پیشنهادی تمام کن</string>
+    <string name="pair_claim_failed">اتصال انجام نشد: %1$s</string>
 </resources>
