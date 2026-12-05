@@ -61,7 +61,8 @@ done
   echo "== adb devices"; adb devices
   echo "== B inbox (all rows)"; echo "$INBOX"
   echo "== B all SMS boxes"; adb -s $B shell content query --uri content://sms --projection type:address:body 2>&1 | head -10
-  echo "== A radio: every SMS line"; adb -s $A logcat -d -b radio 2>/dev/null | grep -iE "SMS" | grep -v PersistAtoms | head -40
+  echo "== A radio: send path"; adb -s $A logcat -d -b radio 2>/dev/null | grep -iE "SEND_SMS|sendSms|SMS_ACKNOWLEDGE|STATUS_REPORT|NEW_SMS" | tail -20
+  echo "== A own inbox (loopback check)"; adb -s $A shell content query --uri content://sms/inbox --projection address:body 2>&1 | head -5
   echo "== A main: app SMS lines"; adb -s $A logcat -d 2>/dev/null | grep -iE "SmsGateway|SmsResult|HubWorkers" | head -20
   echo "== B radio+main: SMS lines"; grep -iE "NEW_SMS|InboundSms|SmsDispatch|processMessage|sms" "$OUT/logcat-B.txt" | grep -v PrefCtrl | head -40
   echo "== emulator B stdout (tail)"; tail -25 "$OUT/emulator-B.txt"

@@ -15,7 +15,13 @@ concurrency:
 
 jobs:
   sms:
-    name: SMS between two emulators (Android 14)
+    # Android 14 uses the newer "modem simulator" radio; Android 11 still has the classic emulator
+    # radio. Running both shows whether a missed A->B SMS is the radio's routing or the app.
+    name: SMS between two emulators (API ${{ matrix.api }})
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [30, 34]
     runs-on: ubuntu-latest
     timeout-minutes: 45
     permissions:
@@ -53,7 +59,7 @@ jobs:
       - name: Run on the emulator
         uses: reactivecircus/android-emulator-runner@v2
         with:
-          api-level: 34
+          api-level: ${{ matrix.api }}
           target: google_apis
           arch: x86_64
           disable-animations: true
@@ -64,7 +70,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v6
         with:
-          name: sms-two-report
+          name: sms-two-report-${{ matrix.api }}
           path: emulator-report/
           retention-days: 30
           if-no-files-found: warn

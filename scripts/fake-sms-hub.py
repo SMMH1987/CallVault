@@ -8,7 +8,7 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 
 TO = sys.argv[2] if len(sys.argv) > 2 else "5556"
 STATE = {"status": [], "inbound": [], "leased": 0, "config_reads": 0}
-CONFIG = {"enabled": True, "dry_run": False, "test_phones": [], "daily_cap": 40, "min_gap_seconds": 20,
+CONFIG = {"enabled": True, "dry_run": False, "test_phones": [], "daily_cap": 40, "min_gap_seconds": 0,
           "inbound_senders": ["BankTest"], "default_sim_slot": None, "customer_sms": True,
           "customer_sms_slots": [0], "private_numbers": ["09129998888"]}
 # two addressing forms for the same phone B, to see which one the emulator radio routes
