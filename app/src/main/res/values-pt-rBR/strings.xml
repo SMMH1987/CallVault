@@ -737,4 +737,14 @@
     <string name="audio_source_voice_call_dual_description">Grava você no canal esquerdo e a outra pessoa no direito, para que a transcrição saiba quem disse o quê. Volta para Voice call se o telefone recusar.</string>
     <string name="on_device_ai_unavailable">A transcrição e os resumos no dispositivo não fazem parte desta versão. As gravações são processadas no servidor.</string>
     <string name="settings_audio_bitrate_dual_floor">Gravar cada lado da chamada em um canal próprio usa sempre pelo menos %1$d kbps, para que cada lado mantenha qualidade. Taxas menores valem só para gravação mono.</string>
+    <string name="settings_tab_phone">Este telefone</string>
+    <string name="settings_tab_recording">Gravação</string>
+    <string name="settings_tab_secretary">Secretária</string>
+    <string name="settings_tab_connection">Conexão</string>
+    <string name="settings_tab_advanced">Avançado</string>
+    <string name="settings_help_ok">Entendi</string>
+    <string name="settings_phone_role_staff">Role: employee (this phone\'s voice is the employee)</string>
+    <string name="settings_phone_role_test">Role: test phone (this phone plays the customer)</string>
+    <string name="settings_phone_role_hint">Set in the company dashboard; this phone follows it on its next sync.</string>
+    <string name="settings_quality_help">Each side of the call is recorded on its own channel (left: you, right: the customer), so the transcript knows who said what.\n\nDefault (recommended): two channels, 48 kHz, 64 kbps. About 0.5 MB per minute, 29 MB per hour of talk. Measured on a real call: 500,753 bytes for 62.8 s. 100 typical calls (median 47 s) ≈ 38 MB.\n\nPros: the best input for transcription and summaries; speakers kept apart.\nCons: larger files. They can be deleted from the phone after a successful upload (Storage).\n\nLighter options use less space but give a less accurate transcript; a single channel cannot tell the speakers apart. Lossless (FLAC) is the most accurate and about 10 times larger.\n\nThe AI secretary\'s voice always goes on your (employee) channel.\n\nSources: Google Cloud Speech-to-Text best practices (16 kHz or more, one channel per speaker); RFC 7587 §3.1.1 (28–40 kbit/s for full-band speech). Checked 6 Dec 2026.</string>
 </resources>

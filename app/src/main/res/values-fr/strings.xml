@@ -734,4 +734,14 @@
     <string name="audio_source_voice_call_dual_description">Enregistre votre voix sur le canal gauche et celle de l\'autre personne sur le canal droit, pour qu\'une transcription sache qui a dit quoi. Revient à Voice call si le téléphone refuse.</string>
     <string name="on_device_ai_unavailable">La transcription et les résumés sur l\'appareil ne font pas partie de cette version. Les enregistrements sont traités sur le serveur.</string>
     <string name="settings_audio_bitrate_dual_floor">L’enregistrement de chaque côté de l’appel sur son propre canal utilise toujours au moins %1$d kbps, pour que chaque côté garde sa qualité. Les débits plus bas ne s’appliquent qu’à l’enregistrement mono.</string>
+    <string name="settings_tab_phone">Ce téléphone</string>
+    <string name="settings_tab_recording">Enregistrement</string>
+    <string name="settings_tab_secretary">Secrétaire</string>
+    <string name="settings_tab_connection">Connexion</string>
+    <string name="settings_tab_advanced">Avancé</string>
+    <string name="settings_help_ok">Compris</string>
+    <string name="settings_phone_role_staff">Role: employee (this phone\'s voice is the employee)</string>
+    <string name="settings_phone_role_test">Role: test phone (this phone plays the customer)</string>
+    <string name="settings_phone_role_hint">Set in the company dashboard; this phone follows it on its next sync.</string>
+    <string name="settings_quality_help">Each side of the call is recorded on its own channel (left: you, right: the customer), so the transcript knows who said what.\n\nDefault (recommended): two channels, 48 kHz, 64 kbps. About 0.5 MB per minute, 29 MB per hour of talk. Measured on a real call: 500,753 bytes for 62.8 s. 100 typical calls (median 47 s) ≈ 38 MB.\n\nPros: the best input for transcription and summaries; speakers kept apart.\nCons: larger files. They can be deleted from the phone after a successful upload (Storage).\n\nLighter options use less space but give a less accurate transcript; a single channel cannot tell the speakers apart. Lossless (FLAC) is the most accurate and about 10 times larger.\n\nThe AI secretary\'s voice always goes on your (employee) channel.\n\nSources: Google Cloud Speech-to-Text best practices (16 kHz or more, one channel per speaker); RFC 7587 §3.1.1 (28–40 kbit/s for full-band speech). Checked 6 Dec 2026.</string>
 </resources>

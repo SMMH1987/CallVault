@@ -733,4 +733,14 @@
     <string name="audio_source_voice_call_dual_description">将你的声音录在左声道、对方录在右声道，以便转写时分清谁说了什么。如果手机拒绝，则回退到 Voice call。</string>
     <string name="on_device_ai_unavailable">此版本不包含设备端转写和摘要。录音将在服务器上处理。</string>
     <string name="settings_audio_bitrate_dual_floor">将通话双方分别录制到独立声道时，始终至少使用 %1$d kbps，以保证每一方的音质。较低的码率仅适用于单声道录音。</string>
+    <string name="settings_tab_phone">本机</string>
+    <string name="settings_tab_recording">录音</string>
+    <string name="settings_tab_secretary">秘书</string>
+    <string name="settings_tab_connection">连接</string>
+    <string name="settings_tab_advanced">高级</string>
+    <string name="settings_help_ok">知道了</string>
+    <string name="settings_phone_role_staff">Role: employee (this phone\'s voice is the employee)</string>
+    <string name="settings_phone_role_test">Role: test phone (this phone plays the customer)</string>
+    <string name="settings_phone_role_hint">Set in the company dashboard; this phone follows it on its next sync.</string>
+    <string name="settings_quality_help">Each side of the call is recorded on its own channel (left: you, right: the customer), so the transcript knows who said what.\n\nDefault (recommended): two channels, 48 kHz, 64 kbps. About 0.5 MB per minute, 29 MB per hour of talk. Measured on a real call: 500,753 bytes for 62.8 s. 100 typical calls (median 47 s) ≈ 38 MB.\n\nPros: the best input for transcription and summaries; speakers kept apart.\nCons: larger files. They can be deleted from the phone after a successful upload (Storage).\n\nLighter options use less space but give a less accurate transcript; a single channel cannot tell the speakers apart. Lossless (FLAC) is the most accurate and about 10 times larger.\n\nThe AI secretary\'s voice always goes on your (employee) channel.\n\nSources: Google Cloud Speech-to-Text best practices (16 kHz or more, one channel per speaker); RFC 7587 §3.1.1 (28–40 kbit/s for full-band speech). Checked 6 Dec 2026.</string>
 </resources>
