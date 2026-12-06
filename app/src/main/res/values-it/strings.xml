@@ -733,4 +733,5 @@
     <string name="home_hero_pill_starting">Avvio…</string>
     <string name="audio_source_voice_call_dual_description">Registra te sul canale sinistro e l\'altra persona sul destro, così la trascrizione sa chi ha detto cosa. Torna a Voice call se il telefono rifiuta.</string>
     <string name="on_device_ai_unavailable">La trascrizione e i riassunti sul dispositivo non fanno parte di questa versione. Le registrazioni vengono elaborate sul server.</string>
+    <string name="settings_audio_bitrate_dual_floor">La registrazione di ciascun lato della chiamata su un canale separato usa sempre almeno %1$d kbps, così ogni lato mantiene la qualità. Valori più bassi valgono solo per la registrazione mono.</string>
 </resources>

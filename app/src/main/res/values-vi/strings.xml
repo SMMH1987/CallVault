@@ -732,4 +732,5 @@
     <string name="home_hero_pill_starting">Đang khởi động…</string>
     <string name="audio_source_voice_call_dual_description">Ghi giọng bạn ở kênh trái và người kia ở kênh phải để bản chép lời biết ai nói gì. Quay về Voice call nếu điện thoại từ chối.</string>
     <string name="on_device_ai_unavailable">Bản dựng này không có chuyển giọng nói thành văn bản và tóm tắt trên thiết bị. Bản ghi được xử lý trên máy chủ.</string>
+    <string name="settings_audio_bitrate_dual_floor">Ghi mỗi bên cuộc gọi vào một kênh riêng luôn dùng ít nhất %1$d kbps để mỗi bên giữ đủ chất lượng. Tốc độ thấp hơn chỉ áp dụng cho ghi âm đơn kênh.</string>
 </resources>

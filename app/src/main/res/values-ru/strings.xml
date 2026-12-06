@@ -735,4 +735,5 @@
     <string name="home_hero_pill_starting">Запуск…</string>
     <string name="audio_source_voice_call_dual_description">Записывает вас в левый канал, а собеседника — в правый, чтобы в расшифровке было видно, кто что сказал. Если телефон не позволяет, возвращается к Voice call.</string>
     <string name="on_device_ai_unavailable">Расшифровка и сводки на устройстве не входят в эту сборку. Записи обрабатываются на сервере.</string>
+    <string name="settings_audio_bitrate_dual_floor">При записи каждой стороны звонка в отдельный канал всегда используется не менее %1$d кбит/с, чтобы каждая сторона сохраняла качество. Меньшие значения применяются только к моно-записи.</string>
 </resources>

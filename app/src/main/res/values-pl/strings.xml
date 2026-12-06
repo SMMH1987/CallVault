@@ -735,4 +735,5 @@
     <string name="home_hero_pill_starting">Uruchamianie…</string>
     <string name="audio_source_voice_call_dual_description">Nagrywa ciebie na lewym kanale, a rozmówcę na prawym, aby transkrypcja wiedziała, kto co powiedział. Wraca do Voice call, jeśli telefon odmówi.</string>
     <string name="on_device_ai_unavailable">Transkrypcja i podsumowania na urządzeniu nie są częścią tej wersji. Nagrania są przetwarzane na serwerze.</string>
+    <string name="settings_audio_bitrate_dual_floor">Nagrywanie każdej strony rozmowy na osobnym kanale zawsze używa co najmniej %1$d kb/s, aby każda strona zachowała jakość. Niższe wartości dotyczą tylko nagrywania mono.</string>
 </resources>

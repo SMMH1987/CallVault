@@ -773,4 +773,5 @@
     <string name="home_hero_pill_starting">جارٍ التشغيل…</string>
     <string name="audio_source_voice_call_dual_description">يسجّلك على القناة اليسرى والطرف الآخر على القناة اليمنى، ليعرف النص من قال ماذا. يعود إلى Voice call إذا رفض الهاتف.</string>
     <string name="on_device_ai_unavailable">التفريغ النصي والملخصات على الجهاز غير متوفرة في هذا الإصدار. تتم معالجة التسجيلات على الخادم.</string>
+    <string name="settings_audio_bitrate_dual_floor">تسجيل كل طرف من المكالمة في قناة منفصلة يستخدم دائمًا %1$d كيلوبت/ث على الأقل حتى يحتفظ كل طرف بجودة كافية. المعدلات الأقل تنطبق فقط على التسجيل الأحادي.</string>
 </resources>
