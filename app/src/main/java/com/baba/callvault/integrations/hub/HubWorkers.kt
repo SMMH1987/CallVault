@@ -165,12 +165,16 @@ class HubCallLogWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker
                 Hub.isoTime(date), 0, duration)
         }
 
-        /** The call-log row of a recorded call: same number, started within two minutes. */
+        /**
+         * The call-log row of a recorded call: same number, started within two minutes. When the
+         * recording's details hold no usable number (on the A56 they held the contact's name), the
+         * closest call-log row in that window is taken, so one call never becomes two hub rows.
+         */
         internal fun findLogRow(context: Context, phone: String?, startMs: Long): HubClient.CallRow? {
             if (ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CALL_LOG)
-                != PackageManager.PERMISSION_GRANTED || phone.isNullOrBlank()
+                != PackageManager.PERMISSION_GRANTED
             ) return null
-            val key = Hub.phoneKey(phone)
+            val key = phone?.takeIf { p -> p.count { it.isDigit() } >= 5 }?.let { Hub.phoneKey(it) }
             val window = TimeUnit.MINUTES.toMillis(2)
             context.contentResolver.query(
                 CallLog.Calls.CONTENT_URI,
@@ -180,12 +184,19 @@ class HubCallLogWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker
                 arrayOf((startMs - window).toString(), (startMs + window).toString()),
                 "${CallLog.Calls.DATE} DESC",
             )?.use { c ->
+                var best: HubClient.CallRow? = null
+                var bestGap = Long.MAX_VALUE
                 while (c.moveToNext()) {
-                    if (Hub.phoneKey(c.getString(1)) == key) {
-                        return rowFor(c.getLong(0), c.getString(1), c.getString(2), c.getInt(3), c.getLong(4), c.getInt(5),
+                    if (c.getString(1).isNullOrBlank()) continue
+                    if (key != null && Hub.phoneKey(c.getString(1)) != key) continue
+                    val gap = kotlin.math.abs(c.getLong(4) - startMs)
+                    if (gap < bestGap) {
+                        bestGap = gap
+                        best = rowFor(c.getLong(0), c.getString(1), c.getString(2), c.getInt(3), c.getLong(4), c.getInt(5),
                             SimSlots.slotForAccount(context, c.getString(6)))
                     }
                 }
+                return best
             }
             return null
         }
