@@ -826,4 +826,14 @@
     <string name="home_hero_pill_starting">در حال شروع…</string>
     <string name="audio_source_voice_call_dual_description">صدای شما در کانال چپ و صدای طرف مقابل در کانال راست ضبط می‌شود تا در متن معلوم باشد چه کسی چه گفته. اگر گوشی اجازه ندهد، به «Voice call» برمی‌گردد.</string>
     <string name="on_device_ai_unavailable">تبدیل گفتار به متن و خلاصه‌سازی روی گوشی در این نسخه وجود ندارد. ضبط‌ها روی سرور پردازش می‌شوند.</string>
+    <string name="settings_tab_phone">این گوشی</string>
+    <string name="settings_tab_recording">ضبط</string>
+    <string name="settings_tab_secretary">منشی</string>
+    <string name="settings_tab_connection">اتصال</string>
+    <string name="settings_tab_advanced">پیشرفته</string>
+    <string name="settings_phone_role_staff">نقش: کارمند (صدای این گوشی صدای کارمند است)</string>
+    <string name="settings_phone_role_test">نقش: گوشی آزمون (این گوشی نقش مشتری را دارد)</string>
+    <string name="settings_phone_role_hint">در داشبورد شرکت تعیین می‌شود؛ گوشی در همگام‌سازی بعدی از آن پیروی می‌کند.</string>
+    <string name="settings_help_ok">متوجه شدم</string>
+    <string name="settings_quality_help">هر طرف تماس روی یک کانال جدا ضبط می‌شود (چپ: شما، راست: مشتری) تا در متن تماس معلوم باشد چه کسی چه گفت.\n\nپیش‌فرض (پیشنهادی): دوکاناله، ۴۸ کیلوهرتز، ۶۴ کیلوبیت بر ثانیه. حدود ۰٫۵ مگابایت در دقیقه و ۲۹ مگابایت در هر ساعت گفتگو. اندازه‌گیری روی تماس واقعی: ۵۰۰٬۷۵۳ بایت برای ۶۲٫۸ ثانیه. ۱۰۰ تماس معمولی (میانهٔ ۴۷ ثانیه) حدود ۳۸ مگابایت.\n\nخوبی: بهترین ورودی برای رونویسی و خلاصه، و گوینده‌ها جدا.\nعیب: حجم بیشتر. فایل‌ها پس از آپلود موفق از گوشی پاک‌شدنی‌اند (بخش ذخیره‌سازی).\n\nگزینه‌های سبک‌تر جای کمتری می‌گیرند ولی متن تماس کم‌دقت‌تر می‌شود؛ تک‌کاناله گوینده‌ها را از هم جدا نمی‌کند. بی‌اتلاف (FLAC) دقیق‌ترین است و حدود ۱۰ برابر حجم دارد.\n\nصدای منشی هوشمند همیشه روی کانال شما (کارمند) است.\n\nمنابع: Google Cloud Speech-to-Text best practices (۱۶ کیلوهرتز یا بیشتر، هر گوینده یک کانال)؛ RFC 7587 بند 3.1.1 (۲۸ تا ۴۰ کیلوبیت برای گفتار پهن‌باند کامل). بررسی ۶ دسامبر ۲۰۲۶.</string>
 </resources>

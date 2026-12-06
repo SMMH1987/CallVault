@@ -424,6 +424,10 @@ class AppPreferences(context: Context) {
         AVANEGAR_SIM_NUMBERS("avanegar_sim_numbers"),
         AVANEGAR_WIFI_ONLY("avanegar_wifi_only"),
         AVANEGAR_CONFIG_URL("avanegar_config_url"),
+        HUB_DEVICE_ROLE("hub_device_role"),
+        HUB_USER_NAME("hub_user_name"),
+        HUB_USER_ROLE("hub_user_role"),
+        LANGUAGE_DEFAULT_APPLIED("language_default_applied"),
 
         // --- Voice agent settings server (this fork) ---
         AGENT_SERVER_URL("agent_server_url"),
@@ -1458,6 +1462,21 @@ class AppPreferences(context: Context) {
     /** A name the server shows for this phone; defaults to the model. */
     fun getAvanegarDeviceName() = getString(Key.AVANEGAR_DEVICE_NAME, null) ?: android.os.Build.MODEL
     fun setAvanegarDeviceName(name: String) = setString(Key.AVANEGAR_DEVICE_NAME, name.trim())
+
+    // Who holds this phone and what it is for, as the company dashboard says (GET /v1/device/setup).
+    // Shown on the «این گوشی» tab; the dashboard is where they are changed (one source of truth).
+    /** "staff" or "test_customer" (a test phone that plays the customer). */
+    fun getHubDeviceRole(): String = getString(Key.HUB_DEVICE_ROLE, null) ?: "staff"
+    fun setHubDeviceRole(role: String) = setString(Key.HUB_DEVICE_ROLE, role)
+    fun getHubUserName(): String? = getString(Key.HUB_USER_NAME, null)
+    fun setHubUserName(name: String?) = setString(Key.HUB_USER_NAME, name)
+    fun getHubUserRole(): String? = getString(Key.HUB_USER_ROLE, null)
+    fun setHubUserRole(role: String?) = setString(Key.HUB_USER_ROLE, role)
+
+    /** True once the app has set its first-run language (Persian). After that, the user's own choice
+     * — including "follow the system" — is never overridden again. */
+    fun isLanguageDefaultApplied(): Boolean = getBoolean(Key.LANGUAGE_DEFAULT_APPLIED, false)
+    fun setLanguageDefaultApplied() = setBoolean(Key.LANGUAGE_DEFAULT_APPLIED, true)
 
     /** The company SIM number(s) in this phone, comma-separated, as the user typed them. */
     fun getAvanegarSimNumbers() = getString(Key.AVANEGAR_SIM_NUMBERS, "").orEmpty()

@@ -51,6 +51,19 @@ class CallVaultApplication : Application() {
         super.onCreate()
         AppLogger.init(applicationContext)
 
+        // Persian is the first-run language (Hamdabir's users are Persian speakers). Applied once only:
+        // whatever the user later picks in Settings, "follow the system" included, is left alone.
+        runCatching {
+            val prefs = AppPreferences(applicationContext)
+            if (!prefs.isLanguageDefaultApplied()) {
+                if (androidx.appcompat.app.AppCompatDelegate.getApplicationLocales().isEmpty) {
+                    androidx.appcompat.app.AppCompatDelegate.setApplicationLocales(
+                        androidx.core.os.LocaleListCompat.forLanguageTags("fa"))
+                }
+                prefs.setLanguageDefaultApplied()
+            }
+        }.onFailure { AppLogger.w(TAG, "First-run language not set: ${it.message}") }
+
         // Shizuku mode has no keep-alive, so nothing else would notice Shizuku dying while the app runs.
         com.baba.callvault.server.ShizukuLifecycleWatcher.install(applicationContext)
 

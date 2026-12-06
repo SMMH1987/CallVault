@@ -89,6 +89,9 @@ object HubSetup {
         bool("record_outgoing", prefs::setAutoRecordOutgoingEnabled)
         bool("record_voip", prefs::setVoipRecordingEnabled)
         bool("sms_gateway", prefs::setSmsGatewayEnabled)
+        s.optString("device_role").takeIf { it.isNotBlank() }?.let(prefs::setHubDeviceRole)
+        if (s.has("user_name")) prefs.setHubUserName(s.optString("user_name").takeIf { it.isNotBlank() && it != "null" })
+        if (s.has("user_role")) prefs.setHubUserRole(s.optString("user_role").takeIf { it.isNotBlank() && it != "null" })
         s.optString("secretary_voice").takeIf { it.isNotBlank() }?.let(prefs::setSecretaryVoice)
         AppLogger.i(TAG, "Company phone setup applied")
     }

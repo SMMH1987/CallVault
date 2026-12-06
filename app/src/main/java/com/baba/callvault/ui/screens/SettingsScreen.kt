@@ -518,6 +518,15 @@ fun SettingsContent(
     var openSection by rememberSaveable { mutableStateOf<String?>(null) }
     val onToggleSection: (String) -> Unit = { id -> openSection = if (openSection == id) null else id }
 
+    // Tabs by job, approved design «طرح الف» (6 Dec 2026): one job per tab, so a person sees only the
+    // settings of the job at hand instead of a dozen equal-weight sections (Hick's law). Opening a tab
+    // also opens its main section, so nobody lands on a list of closed headers.
+    var tab by rememberSaveable { mutableIntStateOf(TAB_PHONE) }
+    val selectTab: (Int) -> Unit = { t ->
+        tab = t
+        openSection = TAB_FIRST_SECTION[t]
+    }
+
     CvScaffold(
         modifier = modifier.fillMaxSize(),
         title = stringResource(R.string.general_settings),
@@ -536,7 +545,9 @@ fun SettingsContent(
             ),
             verticalArrangement = Arrangement.spacedBy(20.dp)
         ) {
-            item {
+            item { SettingsTabs(selected = tab, onSelect = selectTab) }
+            if (tab == TAB_PHONE) item { ThisPhoneCard(preferences, updateTrigger) }
+            if (tab == TAB_ADVANCED) item {
                 // Above every section and outside all of them, so it is the first thing on the screen.
                 //
                 // It decides which of two completely different recording engines runs — and therefore
@@ -549,7 +560,7 @@ fun SettingsContent(
                 // find this out here too. Self-hiding when it does not apply.
                 OemGateNotice(modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp))
             }
-            item {
+            if (tab == TAB_RECORDING) item {
                 RecordingSection(
                     preferences = preferences,
                     updateTrigger = updateTrigger,
@@ -560,35 +571,35 @@ fun SettingsContent(
                     onOpenContactsOutgoing = onOpenContactsOutgoing
                 )
             }
-            if (FeatureFlags.isEnabled(AppModule.TRANSCRIPTION)) item {
+            if (tab == TAB_CONNECTION && FeatureFlags.isEnabled(AppModule.TRANSCRIPTION)) item {
                 AvanegarSection(
                     preferences = preferences,
                     expanded = openSection == SECTION_AVANEGAR,
                     onToggle = { onToggleSection(SECTION_AVANEGAR) },
                 )
             }
-            if (FeatureFlags.isEnabled(AppModule.SECRETARY)) item {
+            if (tab == TAB_SECRETARY && FeatureFlags.isEnabled(AppModule.SECRETARY)) item {
                 AgentSettingsSection(
                     preferences = preferences,
                     expanded = openSection == SECTION_AGENT,
                     onToggle = { onToggleSection(SECTION_AGENT) },
                 )
             }
-            if (FeatureFlags.isEnabled(AppModule.SECRETARY)) item {
+            if (tab == TAB_SECRETARY && FeatureFlags.isEnabled(AppModule.SECRETARY)) item {
                 SecretaryLiveSection(
                     preferences = preferences,
                     expanded = openSection == SECTION_SECRETARY_LIVE,
                     onToggle = { onToggleSection(SECTION_SECRETARY_LIVE) },
                 )
             }
-            if (FeatureFlags.isEnabled(AppModule.SMS_GATEWAY)) item {
+            if (tab == TAB_SECRETARY && FeatureFlags.isEnabled(AppModule.SMS_GATEWAY)) item {
                 SmsGatewaySection(
                     preferences = preferences,
                     expanded = openSection == SECTION_SMS,
                     onToggle = { onToggleSection(SECTION_SMS) },
                 )
             }
-            item {
+            if (tab == TAB_RECORDING) item {
                 StorageSection(
                     preferences = preferences,
                     updateTrigger = updateTrigger,
@@ -602,7 +613,7 @@ fun SettingsContent(
                     onSelectDriveFolder = onSelectDriveFolder
                 )
             }
-            item {
+            if (tab == TAB_RECORDING) item {
                 AudioSection(
                     preferences, updateTrigger, actions,
                     expanded = openSection == SECTION_AUDIO,
@@ -611,7 +622,7 @@ fun SettingsContent(
             }
             // On-device transcription is left out of this fork's build (BuildConfig.ON_DEVICE_AI), and a
             // section full of models and schedules that do nothing would only mislead.
-            if (BuildConfig.ON_DEVICE_AI) item {
+            if (tab == TAB_SECRETARY && BuildConfig.ON_DEVICE_AI) item {
                 // Summaries live inside this section rather than beside it. A summary is read from
                 // a transcript and is useless without one, and — the reason this moved — they used
                 // to have a language setting each. Setting the wrong one produced a transcript in
@@ -651,7 +662,7 @@ fun SettingsContent(
                     }
                 )
             }
-            item {
+            if (tab == TAB_PHONE) item {
                 GeneralSection(
                     preferences = preferences,
                     updateTrigger = updateTrigger,
@@ -663,7 +674,7 @@ fun SettingsContent(
                 )
             }
             // Debug section: always visible so anyone can enable logging and share logs to report an issue.
-            item {
+            if (tab == TAB_ADVANCED) item {
                 BugReportSection(
                     preferences, updateTrigger, actions, onShareLogs, onSaveLogs,
                     expanded = openSection == SECTION_BUG_REPORT,
@@ -671,7 +682,7 @@ fun SettingsContent(
                 )
             }
             // About moved to the bottom; the fork attribution stays visible (GPLv3 §7 requirement).
-            item {
+            if (tab == TAB_ADVANCED) item {
                 AboutSection(
                     versionString = actions.getAppVersion(),
                     onShowLicenses = { showLicensesDialog = true },
@@ -680,7 +691,7 @@ fun SettingsContent(
                 )
             }
             // Section-less, at the very bottom: back up or restore your settings.
-            item {
+            if (tab == TAB_ADVANCED) item {
                 ExportImportRow(onExport = onExportSettings, onImport = onImportSettings)
             }
         }
@@ -738,6 +749,74 @@ fun SettingsContent(
             initialSelection = picker.selectedNumbers,
             onConfirm = onConfirmContacts,
             onDismiss = onDismissContacts
+        )
+    }
+}
+
+// Settings tabs (design «طرح الف»): index = position, right to left in Persian.
+private const val TAB_PHONE = 0
+private const val TAB_RECORDING = 1
+private const val TAB_SECRETARY = 2
+private const val TAB_CONNECTION = 3
+private const val TAB_ADVANCED = 4
+private val TAB_FIRST_SECTION = listOf<String?>(SECTION_GENERAL_KEY, "recording", "agent", "avanegar", null)
+private const val SECTION_GENERAL_KEY = "general"
+
+/** One chip per job, coloured so each is recognisable at a glance; the selected one is filled. */
+@Composable
+private fun SettingsTabs(selected: Int, onSelect: (Int) -> Unit) {
+    val labels = listOf(
+        R.string.settings_tab_phone, R.string.settings_tab_recording, R.string.settings_tab_secretary,
+        R.string.settings_tab_connection, R.string.settings_tab_advanced
+    )
+    val colors = listOf(Color(0xFF2F6FED), Color(0xFFE11D48), Color(0xFF7C3AED), Color(0xFF0E9F6E), Color(0xFF64748B))
+    Row(
+        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        labels.forEachIndexed { i, res ->
+            val on = i == selected
+            Surface(
+                onClick = { onSelect(i) },
+                shape = RoundedCornerShape(20.dp),
+                color = if (on) colors[i] else MaterialTheme.colorScheme.surface,
+                contentColor = if (on) Color.White else MaterialTheme.colorScheme.onSurface,
+                border = if (on) null else androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+            ) {
+                Text(stringResource(res), modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                    style = MaterialTheme.typography.labelLarge)
+            }
+        }
+    }
+}
+
+/** «این گوشی»: who holds the phone and what it is for, read from the company dashboard. Changing it is
+ * done in the dashboard (one source of truth); the phone picks it up on its next sync. */
+@Composable
+private fun ThisPhoneCard(preferences: AppPreferences, updateTrigger: Int) {
+    val name = remember(updateTrigger) { preferences.getAvanegarDeviceName() }
+    val user = remember(updateTrigger) { preferences.getHubUserName() }
+    val userRole = remember(updateTrigger) { preferences.getHubUserRole() }
+    val testPhone = remember(updateTrigger) { preferences.getHubDeviceRole() == "test_customer" }
+    CvCard {
+        Text(
+            text = listOfNotNull(user, userRole).joinToString(" · ").ifEmpty { name },
+            style = MaterialTheme.typography.titleMedium
+        )
+        Text(
+            text = "$name · ${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Spacer(Modifier.height(6.dp))
+        Text(
+            text = stringResource(if (testPhone) R.string.settings_phone_role_test else R.string.settings_phone_role_staff),
+            style = MaterialTheme.typography.bodyMedium
+        )
+        Text(
+            text = stringResource(R.string.settings_phone_role_hint),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
         )
     }
 }
@@ -1738,7 +1817,10 @@ private fun AudioSection(preferences: AppPreferences, updateTrigger: Int, action
     val audioCodec = remember(updateTrigger) { preferences.getAudioCodec() }
     val savedBitRate = remember(updateTrigger) { preferences.getAudioBitRate() }
 
-    SettingsSection(title = stringResource(R.string.settings_section_audio), expanded = expanded, onToggle = onToggle) {
+    SettingsSection(
+        title = stringResource(R.string.settings_section_audio), expanded = expanded, onToggle = onToggle,
+        help = stringResource(R.string.settings_quality_help)
+    ) {
         val currentSdk = Build.VERSION.SDK_INT
 
         // Build the source list from the enum, always hiding debug-only entries.
@@ -3010,8 +3092,20 @@ internal fun SettingsSection(
     // sub-section's rows, not around a list of labels that do nothing until tapped. Wrapping the
     // labels made a closed section read as a floating menu of empty items.
     wrapInCard: Boolean = true,
+    // Plain-language explanation behind a «؟» button beside the title (pros, cons, numbers), so the
+    // section itself stays short and the explanation is one tap away instead of always on screen.
+    help: String? = null,
     content: @Composable ColumnScope.() -> Unit
 ) {
+    var showHelp by remember { mutableStateOf(false) }
+    if (showHelp && help != null) {
+        AlertDialog(
+            onDismissRequest = { showHelp = false },
+            title = { Text(title) },
+            text = { Text(help, modifier = Modifier.verticalScroll(rememberScrollState())) },
+            confirmButton = { TextButton(onClick = { showHelp = false }) { Text(stringResource(R.string.settings_help_ok)) } }
+        )
+    }
     val chevronRotation by animateFloatAsState(
         targetValue = if (expanded) 180f else 0f,
         label = "settingsSectionChevron"
@@ -3026,6 +3120,11 @@ internal fun SettingsSection(
             verticalAlignment = Alignment.CenterVertically
         ) {
             CvSectionHeader(text = title, modifier = Modifier.weight(1f))
+            if (help != null) {
+                IconButton(onClick = { showHelp = true }, modifier = Modifier.size(32.dp)) {
+                    Text("؟", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
+                }
+            }
             // A section takes the accent, matching its teal dash; a sub-section gets a small muted
             // triangle instead (see [SettingsSubSection]). Differing in BOTH shape and colour is what
             // makes the two levels tellable apart at a glance — size alone did not.
