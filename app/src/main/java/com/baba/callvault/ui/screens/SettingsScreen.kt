@@ -111,7 +111,6 @@ import com.baba.callvault.integrations.adb.WifiState
 import com.baba.callvault.data.RetentionPeriod
 import com.baba.callvault.integrations.scrcpy.AUDIO_BIT_RATE_OPTIONS
 import com.baba.callvault.data.audio.EffectiveBitRate
-import com.baba.callvault.server.DualTrackRecorderSession
 import com.baba.callvault.data.SyncScheduleMode
 import com.baba.callvault.data.TranscriptionMode
 import com.baba.callvault.transcription.TranscriptionQueue
@@ -1892,9 +1891,10 @@ private fun AudioSection(preferences: AppPreferences, updateTrigger: Int, action
         // list shows only rates that will really be used, and the selection shows the effective rate.
         // Before, it showed the stored 16 kbps while files were written at 64 kbps.
         val dualTrack = EffectiveBitRate.isDualTrack(audioSource)
-        val effectiveBitRate = EffectiveBitRate.forSource(audioSource, savedBitRate)
+        val dualFloor = EffectiveBitRate.clampFloor(preferences.getDualMinBitRate())
+        val effectiveBitRate = EffectiveBitRate.forSource(audioSource, savedBitRate, dualFloor)
         val bitrateOptions = AUDIO_BIT_RATE_OPTIONS
-            .filter { !dualTrack || it >= DualTrackRecorderSession.MIN_STEREO_BIT_RATE }
+            .filter { !dualTrack || it >= dualFloor }
             .map { bps ->
                 val kbpsLabel = stringResource(R.string.audio_bitrate_kbps, bps / 1000)
                 // 24 kbps is the recommended sweet spot for voice — flag it right in the dropdown.
@@ -1912,7 +1912,7 @@ private fun AudioSection(preferences: AppPreferences, updateTrigger: Int, action
             )
         }
         if (dualTrack) {
-            HintText(stringResource(R.string.settings_audio_bitrate_dual_floor, DualTrackRecorderSession.MIN_STEREO_BIT_RATE / 1000))
+            HintText(stringResource(R.string.settings_audio_bitrate_dual_floor, dualFloor / 1000))
         }
     }
 }

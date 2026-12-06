@@ -24,11 +24,17 @@ object EffectiveBitRate {
     /** Whether [sourceCliKey] records each side of the call on its own channel. */
     fun isDualTrack(sourceCliKey: String?): Boolean = sourceCliKey == ScrcpyAudioSource.VOICE_CALL_DUAL.cliKey
 
-    /** The rate the encoder is asked for, given the stored request and the number of channels encoded. */
-    fun forChannels(requested: Int, channels: Int): Int =
-        if (channels >= 2) maxOf(requested, DualTrackRecorderSession.MIN_STEREO_BIT_RATE) else requested
+    /**
+     * The floor a company may set for two-channel files (phone_setup.dual_min_bitrate), kept within
+     * what still gives each side a usable voice: never below [DualTrackRecorderSession.ABSOLUTE_MIN_STEREO_BIT_RATE].
+     */
+    fun clampFloor(floor: Int): Int = maxOf(floor, DualTrackRecorderSession.ABSOLUTE_MIN_STEREO_BIT_RATE)
+
+    /** The rate the encoder is asked for, given the stored request, the channels encoded and the floor. */
+    fun forChannels(requested: Int, channels: Int, floor: Int = DualTrackRecorderSession.MIN_STEREO_BIT_RATE): Int =
+        if (channels >= 2) maxOf(requested, clampFloor(floor)) else requested
 
     /** Same, from the configured source, for screens that show the setting before any recording exists. */
-    fun forSource(sourceCliKey: String?, requested: Int): Int =
-        forChannels(requested, if (isDualTrack(sourceCliKey)) 2 else 1)
+    fun forSource(sourceCliKey: String?, requested: Int, floor: Int = DualTrackRecorderSession.MIN_STEREO_BIT_RATE): Int =
+        forChannels(requested, if (isDualTrack(sourceCliKey)) 2 else 1, floor)
 }

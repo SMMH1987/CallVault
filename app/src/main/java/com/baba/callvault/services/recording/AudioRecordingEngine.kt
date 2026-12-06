@@ -313,7 +313,11 @@ class AudioRecordingEngine {
         }
 
         val codecEnum = ScrcpyAudioCodec.fromKey(preferences.getAudioCodec())
-        val bitRate = preferences.getAudioBitRate().takeIf { it > 0 } ?: codecEnum.defaultBitRate
+        val bitRate = com.baba.callvault.data.audio.EffectiveBitRate.forSource(
+            audioSourceEnum.cliKey,
+            preferences.getAudioBitRate().takeIf { it > 0 } ?: codecEnum.defaultBitRate,
+            preferences.getDualMinBitRate()
+        )
         val audioSourceEnum = ScrcpyAudioSource.fromKey(preferences.getAudioSource())
 
         AppLogger.i(TAG, "Starting recording pipeline: source=${audioSourceEnum.cliKey} codec=${codecEnum.cliKey} bitrate=$bitRate")

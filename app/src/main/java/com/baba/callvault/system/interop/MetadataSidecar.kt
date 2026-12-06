@@ -124,7 +124,7 @@ object MetadataSidecar {
                     mimeTypeContainer = container,
                     mimeTypeAudio = audio,
                     parameterType = "bitrate",
-                    parameter = EffectiveBitRate.forChannels(prefs.getAudioBitRate(), channels),
+                    parameter = EffectiveBitRate.forChannels(prefs.getAudioBitRate(), channels, prefs.getDualMinBitRate()),
                     sampleRate = null,
                     channelCount = channels,
                     durationSecsEncoded = durationSecsEncoded,

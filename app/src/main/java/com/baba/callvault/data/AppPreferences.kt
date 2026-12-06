@@ -445,6 +445,7 @@ class AppPreferences(context: Context) {
         AUDIO_SOURCE("audio_source"),
         AUDIO_CODEC("audio_codec"),
         AUDIO_BITRATE("audio_bitrate"),
+        DUAL_MIN_BITRATE("dual_min_bitrate"),
         
         // --- File Naming ---
         FILE_NAME_TEMPLATE("file_name_template"),
@@ -1527,6 +1528,11 @@ class AppPreferences(context: Context) {
 
     /** Gets the configured audio bitrate. */
     fun getAudioBitRate() = getInt(Key.AUDIO_BITRATE, DefaultsValue.AUDIO_BITRATE)
+
+    /** Lowest total bit rate of a two-channel recording; set by the company (hub phone_setup). */
+    fun getDualMinBitRate() = getInt(Key.DUAL_MIN_BITRATE, com.baba.callvault.server.DualTrackRecorderSession.MIN_STEREO_BIT_RATE)
+
+    fun setDualMinBitRate(bitRate: Int) = setInt(Key.DUAL_MIN_BITRATE, bitRate)
 
     /** Sets the configured audio bitrate. */
     fun setAudioBitRate(bitRate: Int) = setInt(Key.AUDIO_BITRATE, bitRate)

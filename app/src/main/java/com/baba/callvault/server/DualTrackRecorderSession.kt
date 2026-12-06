@@ -98,7 +98,8 @@ internal class DualTrackRecorderSession(
         farAuditId = CaptureAudit.opened("dual-track far capture (VOICE_DOWNLINK)")
 
         val mime = encoderMimeFor(codec)
-        val requested = com.baba.callvault.data.audio.EffectiveBitRate.forChannels(bitRate, ENCODE_CHANNELS)
+        // The app already applied the company's floor (phone_setup.dual_min_bitrate); this is only the safety net.
+        val requested = maxOf(bitRate, ABSOLUTE_MIN_STEREO_BIT_RATE)
         val effectiveBitRate = EncoderLimits.resolveBitRate(mime, requested, SAMPLE_RATE, ENCODE_CHANNELS)
         val format = MediaFormat.createAudioFormat(mime, SAMPLE_RATE, ENCODE_CHANNELS).apply {
             setInteger(MediaFormat.KEY_BIT_RATE, effectiveBitRate)
@@ -402,7 +403,10 @@ internal class DualTrackRecorderSession(
          * would get ~12 kbps, which is what made the far party sound starved before the mono downmix
          * (CHANGELOG 1.4.4); 64 kbps leaves 32 kbps a side, plenty for speech recognition.
          */
+        /** Default floor for a two-channel file; a company can lower it to [ABSOLUTE_MIN_STEREO_BIT_RATE]. */
         const val MIN_STEREO_BIT_RATE = 64_000
+        /** Below this (16 kbps a side) Opus speech degrades badly; never encode a two-channel file lower. */
+        const val ABSOLUTE_MIN_STEREO_BIT_RATE = 32_000
 
         private fun encoderMimeFor(codec: ScrcpyAudioCodec): String = when (codec) {
             ScrcpyAudioCodec.OPUS -> MediaFormat.MIMETYPE_AUDIO_OPUS

@@ -8,6 +8,9 @@
 
 package com.baba.callvault.integrations.hub
 
+import com.baba.callvault.data.audio.EffectiveBitRate
+import com.baba.callvault.integrations.scrcpy.AUDIO_BIT_RATE_OPTIONS
+import com.baba.callvault.integrations.scrcpy.ScrcpyAudioCodec
 import android.content.Context
 import com.baba.callvault.data.AppPreferences
 import com.baba.callvault.utils.AppLogger
@@ -92,6 +95,10 @@ object HubSetup {
         s.optString("device_role").takeIf { it.isNotBlank() }?.let(prefs::setHubDeviceRole)
         if (s.has("user_name")) prefs.setHubUserName(s.optString("user_name").takeIf { it.isNotBlank() && it != "null" })
         if (s.has("user_role")) prefs.setHubUserRole(s.optString("user_role").takeIf { it.isNotBlank() && it != "null" })
+        // Recording quality from the company (SSOT). Only values the app offers are accepted.
+        s.optString("audio_codec").takeIf { c -> ScrcpyAudioCodec.entries.any { it.cliKey == c } }?.let(prefs::setAudioCodec)
+        s.optInt("audio_bitrate", 0).takeIf { it in AUDIO_BIT_RATE_OPTIONS }?.let(prefs::setAudioBitRate)
+        s.optInt("dual_min_bitrate", 0).takeIf { it > 0 }?.let { prefs.setDualMinBitRate(EffectiveBitRate.clampFloor(it)) }
         s.optString("secretary_voice").takeIf { it.isNotBlank() }?.let(prefs::setSecretaryVoice)
         AppLogger.i(TAG, "Company phone setup applied")
     }
