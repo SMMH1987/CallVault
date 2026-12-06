@@ -306,6 +306,7 @@
 
     <!-- Settings Screen: Audio Section -->
     <string name="settings_audio_codec">Audio codec</string>
+    <string name="settings_audio_bitrate_dual_floor">Recording each side on its own channel always uses at least %1$d kbps, so each side keeps enough quality. Lower rates apply only to single-channel recording.</string>
     <string name="settings_audio_bitrate_recommendation">If you have difficulties, try AAC, it is widely supported by OEMs.</string>
     <string name="audio_codec_opus" translatable="false">Opus</string>
     <string name="audio_codec_aac" translatable="false">AAC</string>

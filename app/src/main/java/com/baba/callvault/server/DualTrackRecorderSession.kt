@@ -98,7 +98,7 @@ internal class DualTrackRecorderSession(
         farAuditId = CaptureAudit.opened("dual-track far capture (VOICE_DOWNLINK)")
 
         val mime = encoderMimeFor(codec)
-        val requested = maxOf(bitRate, MIN_STEREO_BIT_RATE)
+        val requested = com.baba.callvault.data.audio.EffectiveBitRate.forChannels(bitRate, ENCODE_CHANNELS)
         val effectiveBitRate = EncoderLimits.resolveBitRate(mime, requested, SAMPLE_RATE, ENCODE_CHANNELS)
         val format = MediaFormat.createAudioFormat(mime, SAMPLE_RATE, ENCODE_CHANNELS).apply {
             setInteger(MediaFormat.KEY_BIT_RATE, effectiveBitRate)

@@ -9,9 +9,12 @@
 package com.baba.callvault.system.interop
 
 import android.content.Context
+import android.media.MediaExtractor
+import android.media.MediaFormat
 import android.net.Uri
 import androidx.documentfile.provider.DocumentFile
 import com.baba.callvault.data.AppPreferences
+import com.baba.callvault.data.audio.EffectiveBitRate
 import com.baba.callvault.data.transcripts.SpeakerTurnsRepository
 import com.baba.callvault.integrations.scrcpy.ScrcpyAudioCodec
 import com.baba.callvault.utils.AppLogger
@@ -40,6 +43,19 @@ object MetadataSidecar {
      * container/codec label ("OGG/Opus"), not something derivable from a MIME type, and guessing at
      * its shape is exactly the kind of near-miss that makes a reader show blanks.
      */
+    /** Channels of the first audio track of [uri], or null when it cannot be read. */
+    private fun channelCountOf(context: Context, uri: Uri): Int? = runCatching {
+        val ex = MediaExtractor()
+        try {
+            ex.setDataSource(context, uri, null)
+            (0 until ex.trackCount).map { ex.getTrackFormat(it) }
+                .firstOrNull { it.getString(MediaFormat.KEY_MIME)?.startsWith("audio/") == true }
+                ?.getInteger(MediaFormat.KEY_CHANNEL_COUNT)
+        } finally {
+            ex.release()
+        }
+    }.getOrNull()
+
     private fun formatFor(codec: ScrcpyAudioCodec): Triple<String, String, String> = when (codec) {
         ScrcpyAudioCodec.OPUS -> Triple("OGG/Opus", "audio/ogg", "audio/opus")
         ScrcpyAudioCodec.AAC -> Triple("M4A/AAC", "audio/mp4", "audio/mp4a-latm")
@@ -89,6 +105,13 @@ object MetadataSidecar {
             val codec = ScrcpyAudioCodec.entries
                 .firstOrNull { it.cliKey == prefs.getAudioCodec() } ?: ScrcpyAudioCodec.OPUS
             val (type, container, audio) = formatFor(codec)
+            val folder = DocumentFile.fromTreeUri(context, folderUri)
+                ?: error("folder $folderUri could not be opened")
+            // The real channel count, read from the file. It used to be written as a constant 1, which
+            // was wrong for every dual-track recording (2 channels: near and far). When the file cannot
+            // be read, fall back to what the configured source produces.
+            val channels = folder.findFile(audioName)?.let { channelCountOf(context, it.uri) }
+                ?: if (EffectiveBitRate.isDualTrack(prefs.getAudioSource())) 2 else 1
 
             val json = BcrMetadata.build(
                 BcrMetadata.Input(
@@ -101,17 +124,15 @@ object MetadataSidecar {
                     mimeTypeContainer = container,
                     mimeTypeAudio = audio,
                     parameterType = "bitrate",
-                    parameter = prefs.getAudioBitRate(),
+                    parameter = EffectiveBitRate.forChannels(prefs.getAudioBitRate(), channels),
                     sampleRate = null,
-                    channelCount = 1,
+                    channelCount = channels,
                     durationSecsEncoded = durationSecsEncoded,
                     speakerTurns = speakerTurns,
                     nearChannel = nearChannel
                 )
             )
 
-            val folder = DocumentFile.fromTreeUri(context, folderUri)
-                ?: error("folder $folderUri could not be opened")
             val name = sidecarNameFor(audioName)
             // Replace rather than accumulate "name (1).json": a re-run for the same recording should
             // correct the details file, not litter the user's folder with rivals to it.

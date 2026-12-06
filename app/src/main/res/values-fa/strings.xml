@@ -275,6 +275,7 @@
 
     <!-- Settings Screen: Audio Section -->
     <string name="settings_audio_codec">کدک صدا</string>
+    <string name="settings_audio_bitrate_dual_floor">ضبط هر طرف تماس روی کانال جدا همیشه دست‌کم %1$d کیلوبیت بر ثانیه است تا کیفیت هر طرف حفظ شود. بیت‌ریت‌های کمتر فقط برای ضبط تک‌کاناله است.</string>
     <string name="settings_audio_bitrate_recommendation">اگر با مشکل مواجه شدید، AAC را امتحان کنید؛ به‌طور گسترده توسط سازندگان پشتیبانی می‌شود.</string>
 
     <string name="settings_audio_bitrate">نرخ بیت صدا</string>
