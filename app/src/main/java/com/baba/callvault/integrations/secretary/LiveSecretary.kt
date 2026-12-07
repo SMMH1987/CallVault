@@ -102,6 +102,14 @@ internal object LiveSecretary {
             if (keys == null) { fail("روی هسته کلید سرویس گفتار تنظیم نشده؛ منشی صوتی بدون آن کار نمی‌کند"); return@execute }
             // The panel over the call screen: get its permission now, while it still rings.
             if (route.inCall) SecretaryOverlay.ensurePermission(app)
+            // The voice must be reachable before we pick up: otherwise keep ringing for a person.
+            VoiceCache.init(app)
+            val out = AudioPlayback(app, route)
+            val voice = SonioxMouth(keys, out)
+            if (!voice.ready()) {
+                voice.release()
+                fail("سرویس گفتار در دسترس نبود؛ منشی جواب نداد و گوشی برای همکار زنگ می‌خورد"); return@execute
+            }
             if (answer != null) {
                 if (aborted) { fail("تماس پیش از پاسخ قطع شد"); return@execute }
                 SecretaryTiming.stage("answer")
@@ -111,7 +119,7 @@ internal object LiveSecretary {
                 }
                 SecretaryTiming.stage("line_up")
             }
-            loop.execute { wire(app, hub, session, keys, route) }
+            loop.execute { wire(app, hub, session, keys, route, out, voice) }
         }
     }
 
@@ -126,8 +134,9 @@ internal object LiveSecretary {
     }
 
     private fun wire(app: Context, hub: SecretaryHubClient, session: SecretaryHubClient.Session,
-                     keys: SecretaryHubClient.SpeechKeys, route: AudioRoute) {
-        val out = AudioPlayback(app, route).also { playback = it }
+                     keys: SecretaryHubClient.SpeechKeys, route: AudioRoute, out: AudioPlayback, voice: SonioxMouth) {
+        playback = out
+        mouthNow = voice
         if (route.inCall) {
             // The secretary owns the call now: the phone's own microphone must not carry the room
             // (and the staff's voice) to the caller until someone presses «من ادامه می‌دهم».
@@ -160,9 +169,9 @@ internal object LiveSecretary {
                 hub.staffMissed(session.id, say)
             }
             override fun end(outcome: String?, talkSeconds: Int) =
-                hub.end(session.id, outcome, talkSeconds, SecretaryTiming.snapshot())
+                hub.end(session.id, outcome, talkSeconds,
+                    SecretaryTiming.snapshot().apply { e.current.callbackReason?.let { put("callback_reason", it) } })
         }
-        val voice = SonioxMouth(keys, out).also { mouthNow = it }
         // Tell speech-to-text what the secretary is about to say (enable_agent_text_input).
         val mouth = object : SecretaryEngine.Mouth {
             override fun say(text: String, onDone: (String?) -> Unit) { ears.agentText(text); voice.say(text, onDone) }
@@ -189,6 +198,9 @@ internal object LiveSecretary {
             },
         )
         engine = e
+        e.fixedPhrases(session.say).let { VoiceCache.fixed = it }
+        lastKeys = keys
+        lastRoute = route
         SecretaryTiming.stage("audio_wired")
         _ui.value = _ui.value.copy(starting = false, running = true)
         e.start(session.say)
@@ -233,6 +245,39 @@ internal object LiveSecretary {
     private fun offHoursAlert(app: Context): String =
         SecretaryAutoAnswer.config(AppPreferences(app).getSecretaryProfileCache())?.offHoursAlert ?: "buzz"
 
+    @Volatile private var lastKeys: SecretaryHubClient.SpeechKeys? = null
+    @Volatile private var lastRoute: AudioRoute = AudioRoute.SPEAKER_TEST
+
+    /**
+     * After the call: record the fixed sentences this phone has not saved yet (greeting, apology, message
+     * taken…), silently, so the next time the voice service is unreachable they still play.
+     */
+    private fun saveFixedPhrasesLater() {
+        val app = appContext ?: return
+        val keys = lastKeys ?: return
+        io.execute {
+            SystemClockSleep(5_000)
+            // Same route as the call, so the saved audio has the call's sample rate (part of the cache key).
+            val mute = object : AudioPlayback(app, lastRoute) {
+                override fun begin() {}
+                override fun write(pcm: ByteArray) {}
+                override fun drain(timeoutMs: Long) {}
+                override fun stopNow() {}
+                override fun close() {}
+            }
+            val m = SonioxMouth(keys, mute)
+            for (t in VoiceCache.fixed) {
+                if (VoiceCache.get(keys.voice, mute.sampleRate, t) != null) continue
+                val latch = CountDownLatch(1)
+                m.say(t) { latch.countDown() }
+                latch.await(20, TimeUnit.SECONDS)
+            }
+            m.release()
+        }
+    }
+
+    private fun SystemClockSleep(ms: Long) = android.os.SystemClock.sleep(ms)
+
     private fun cleanupSoon() {
         ticker?.cancel(false)
         ticker = null
@@ -240,6 +285,7 @@ internal object LiveSecretary {
         loop.schedule(Runnable {
             appContext?.let { StaffAlarm.ring(it, false) }
             HoldMusic.stop()
+            saveFixedPhrasesLater()
             mouthNow?.release(); mouthNow = null
             playback?.close(); playback = null; engine = null
             appContext?.let { muteMic(it, false); SecretaryCallControls.hide(it) }

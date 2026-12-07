@@ -69,7 +69,9 @@ internal object SecretaryAutoAnswer {
     fun onState(context: Context, state: Int, phoneNumber: String?) {
         when (state) {
             TelephonyManager.CALL_STATE_RINGING -> {
-                if (ringing || offhook) return            // second ring broadcast, or call waiting: leave it alone
+                // Android sends RINGING twice: first without the number, then (with READ_CALL_LOG) with it.
+                // Keep the number from the second one; otherwise leave a ringing or busy line alone.
+                if (ringing || offhook) { if (ringing && number.isNullOrBlank() && !phoneNumber.isNullOrBlank()) number = phoneNumber; return }
                 ringing = true; weAnswered = false; number = phoneNumber
                 val app = context.applicationContext
                 val cfg = activeConfig(app) ?: return

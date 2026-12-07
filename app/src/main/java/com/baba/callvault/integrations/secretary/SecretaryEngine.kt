@@ -56,6 +56,8 @@ class SecretaryEngine(
         val error: String? = null,
         /** The caller asked for a person (or the secretary could not go on): the panel offers «جواب می‌دهم» from now on. */
         val staffWanted: Boolean = false,
+        /** Why a call back is needed: no_answer, declined, off_hours or speech_failed (for the staff alert). */
+        val callbackReason: String? = null,
     )
 
     data class Reply(val say: String, val action: String, val orderComplete: Boolean)
@@ -176,6 +178,11 @@ class SecretaryEngine(
 
     val current: State get() = state
 
+    /** Sentences that are the same in every call: worth saving as audio for when the voice service fails. */
+    fun fixedPhrases(greeting: String): Set<String> = setOf(greeting, config.transferText, config.repromptText,
+        config.holdText, config.holdAgainText, config.staffHereText, config.noStaffText, config.messageTakenText,
+        config.sorryText, config.noInputText).filter { it.isNotBlank() }.toSet()
+
     fun start(greeting: String) {
         if (state.phase != Phase.IDLE) return
         startedAt = clock()
@@ -243,6 +250,7 @@ class SecretaryEngine(
     fun staffDeclined() {
         if (state.phase != Phase.CALLING_STAFF) return
         staff.ring(false)
+        update(state.copy(callbackReason = "declined"))
         staffMissed()
     }
 
@@ -262,7 +270,7 @@ class SecretaryEngine(
     fun tick() {
         if (state.phase == Phase.CALLING_STAFF) {
             val now = clock()
-            if (now - callingSince >= config.staffWaitMs) { staff.ring(false); staffMissed() }
+            if (now - callingSince >= config.staffWaitMs) { staff.ring(false); update(state.copy(callbackReason = "no_answer")); staffMissed() }
             else if (mouthOk && now - lastHoldAt >= config.holdRepeatMs) { lastHoldAt = now; sayOnly(config.holdAgainText, thenHold = true) }
             return
         }
@@ -353,7 +361,7 @@ class SecretaryEngine(
         if (!config.staffOnSite) {
             // Outside working hours: no alarm and no hand-over; the secretary takes the message while the
             // panel quietly offers «جواب می‌دهم» to anyone who happens to be there (like Google Take a Message).
-            update(state.copy(staffWanted = true))
+            update(state.copy(staffWanted = true, callbackReason = "off_hours"))
             staff.nudge()
             staffMissed(); return
         }
@@ -366,6 +374,7 @@ class SecretaryEngine(
     /** Nobody pressed the button in time. */
     private fun staffMissed() {
         messageMode = true
+        if (!mouthOk || !earsOk) update(state.copy(callbackReason = "speech_failed"))
         when {
             !mouthOk -> { ears.stop(); update(state.copy(phase = Phase.ENDED)); finish("callback"); staff.endCall() }
             !earsOk -> { nextAction = "end"; finishAfterSpeaking = "callback"; speak(config.sorryText, Phase.SPEAKING) }

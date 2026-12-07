@@ -26,7 +26,12 @@ internal object Soniox {
     /** Used when the hub names no voice: Soniox real-time TTS requires one ("Missing voice"). Adrian speaks Persian in the web demo (28 Nov 2026). */
     const val DEFAULT_VOICE = "Adrian"
 
-    val http: OkHttpClient by lazy { OkHttpClient.Builder().build() }
+    /**
+     * 4 s to connect instead of OkHttp's 10 s default: from Siax's home line the TLS handshake to the
+     * speech service measured 0.4-2.5 s (30 tries, 7 Dec 2026), so 4 s means a dead link, and a second
+     * try beats ten seconds of silence for the caller.
+     */
+    val http: OkHttpClient by lazy { OkHttpClient.Builder().connectTimeout(4, java.util.concurrent.TimeUnit.SECONDS).build() }
 
     fun open(url: String, key: String, listener: WebSocketListener): WebSocket =
         http.newWebSocket(Request.Builder().url(url).header("Sec-WebSocket-Protocol", "soniox-api-key, $key").build(), listener)
@@ -291,10 +296,45 @@ internal class SonioxMouth(
         spare = runCatching { Spare() }.getOrNull()
     }
 
-    override fun say(text: String, onDone: (String?) -> Unit) {
+    /**
+     * Before the call is answered: a voice socket must be open, or the phone keeps ringing for a person
+     * (A56 7 Dec 20:14: the greeting's socket never opened, the caller heard 11 s of silence). Two tries.
+     */
+    fun ready(timeoutMs: Long = 4_000): Boolean {
+        repeat(2) { attempt ->
+            prewarm()
+            val until = android.os.SystemClock.elapsedRealtime() + timeoutMs
+            while (android.os.SystemClock.elapsedRealtime() < until) {
+                val s = spare ?: break
+                if (s.open) { SecretaryTiming.stage("tts_ready"); return true }
+                if (s.failed) break
+                android.os.SystemClock.sleep(50)
+            }
+            AppLogger.w("CV:SecTiming", "tts socket not open (try ${attempt + 1})")
+            SecretaryTiming.error("tts connect try ${attempt + 1}")
+            spare?.ws?.cancel(); spare = null
+        }
+        return false
+    }
+
+    override fun say(text: String, onDone: (String?) -> Unit) = say(text, onDone, retried = false)
+
+    private fun say(text: String, onDone: (String?) -> Unit, retried: Boolean) {
         val gen = ++generation
         val done = AtomicBoolean(false)
-        fun finish(err: String?) { if (done.compareAndSet(false, true)) onDone(err) }
+        val pcm = java.io.ByteArrayOutputStream()
+        fun finish(err: String?) {
+            if (!done.compareAndSet(false, true)) return
+            if (err == null) { if (pcm.size() > 0) VoiceCache.put(keys.voice, playback.sampleRate, text, pcm.toByteArray()); onDone(null); return }
+            AppLogger.w("CV:SecTiming", "tts failed: $err")
+            SecretaryTiming.error(err.take(200))
+            // A saved recording of the same sentence (an earlier call) plays instead of silence.
+            val saved = if (pcm.size() == 0) VoiceCache.get(keys.voice, playback.sampleRate, text) else null
+            if (saved != null) {
+                AppLogger.i("CV:SecTiming", "tts: played the saved recording instead")
+                Thread({ playback.write(saved); playback.drain(); if (gen == generation) onDone(null) }, "secretary-tts-saved").start()
+            } else onDone(err)
+        }
         playback.begin()
         SecretaryTiming.sayStarted()
         val firstAudio = AtomicBoolean(false)
@@ -320,7 +360,9 @@ internal class SonioxMouth(
                 }
                 m.optString("audio").takeIf { it.isNotEmpty() }?.let {
                     if (firstAudio.compareAndSet(false, true)) SecretaryTiming.firstAudio()
-                    playback.write(Base64.decode(it, Base64.DEFAULT))
+                    val bytes = Base64.decode(it, Base64.DEFAULT)
+                    playback.write(bytes)
+                    if (VoiceCache.worthKeeping(text)) pcm.write(bytes)
                 }
                 if (m.optBoolean("audio_end") || m.optBoolean("terminated")) {
                     webSocket.close(1000, null)
@@ -329,7 +371,14 @@ internal class SonioxMouth(
             }
 
             override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
-                if (gen == generation) finish("TTS: ${t.message ?: response?.code}")
+                if (gen != generation) return
+                // Nothing played yet and no retry so far: one more socket, before giving up.
+                if (!retried && !firstAudio.get() && done.compareAndSet(false, true)) {
+                    AppLogger.w("CV:SecTiming", "tts socket failed (${t.message ?: response?.code}); retrying once")
+                    SecretaryTiming.error("tts socket: ${t.message ?: response?.code}; retry")
+                    say(text, onDone, retried = true); return
+                }
+                finish("TTS: ${t.message ?: response?.code}")
             }
         }
         val warm = spare?.takeIf { it.fresh() }
