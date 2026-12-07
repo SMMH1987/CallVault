@@ -35,7 +35,12 @@
     <!-- Disclaimer Screen -->
     <string name="disclaimer_title">Welcome to Hamdabir</string>
     <string name="disclaimer_introduction">Please read the disclaimer below carefully before continuing.</string>
-    <string name="disclaimer_body">
+    <!-- Short Persian disclaimer (Siax, 7 Dec 2026: compact and Persian). GPL notice kept as the licence requires. -->
+    <string name="disclaimer_body_fa" translatable="false">• مجوز: این نرم‌افزار آزاد است و زیر «مجوز عمومی همگانی گنو، نسخهٔ ۳ (GNU General Public License v3.0)» منتشر می‌شود؛ بدون هیچ ضمانتی. متن کامل مجوز همراه اپ است.\n
+• حق نشر: © ۲۰۲۶ سازندگان CallVault؛ همدبیر بر پایهٔ CallVault ساخته شده است.\n
+• قانون ضبط تماس: در بسیاری از کشورها ضبط تماس رضایت طرف مقابل را می‌خواهد. رعایت قانون محل شما با خود شماست؛ اعلام ضبط را می‌توانید در تنظیمات شرکت روشن کنید. این متن مشاورهٔ حقوقی نیست.\n
+• رفتار اپ: به‌خاطر تفاوت گوشی‌ها و نسخه‌های اندروید، ضبط ممکن است در موارد خاص (مثل دو تماس هم‌زمان) درست جدا نشود. رفتار اپ را روی گوشی خود بررسی کنید و اگر خلاف قانون بود، فوراً متوقفش کنید.</string>
+    <string name="disclaimer_body" translatable="false">
         By using this application, you confirm that you have read this disclaimer and acknowledge that this software is licensed under the GNU General Public License v3.0 with additional clauses under Section 7.\n\n
 
         Copyright © 2026 The CallVault Authors (Hamdabir is based on CallVault)\n\n

@@ -6,7 +6,7 @@
   ~  This software is distributed WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
   -->
 
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools">
     <!-- ========================================== -->
     <!-- GENERAL MESSAGES & APP LEVEL               -->
     <!-- ========================================== -->
@@ -34,12 +34,7 @@
 
     <!-- Disclaimer Screen -->
     <!-- Shown name in Persian (the default name comes from productName in build.gradle.kts). -->
-    <string name="app_name">همدبیر</string>
-    <!-- Short Persian disclaimer (Siax, 7 Dec 2026: compact and Persian). GPL notice kept as the licence requires. -->
-    <string name="disclaimer_body">• مجوز: این نرم‌افزار آزاد است و زیر «مجوز عمومی همگانی گنو، نسخهٔ ۳ (GNU General Public License v3.0)» منتشر می‌شود؛ بدون هیچ ضمانتی. متن کامل مجوز همراه اپ است.\n
-• حق نشر: © ۲۰۲۶ سازندگان CallVault؛ همدبیر بر پایهٔ CallVault ساخته شده است.\n
-• قانون ضبط تماس: در بسیاری از کشورها ضبط تماس رضایت طرف مقابل را می‌خواهد. رعایت قانون محل شما با خود شماست؛ اعلام ضبط را می‌توانید در تنظیمات شرکت روشن کنید. این متن مشاورهٔ حقوقی نیست.\n
-• رفتار اپ: به‌خاطر تفاوت گوشی‌ها و نسخه‌های اندروید، ضبط ممکن است در موارد خاص (مثل دو تماس هم‌زمان) درست جدا نشود. رفتار اپ را روی گوشی خود بررسی کنید و اگر خلاف قانون بود، فوراً متوقفش کنید.</string>
+    <string name="app_name" tools:ignore="ExtraTranslation">همدبیر</string>
     <string name="disclaimer_title">به همدبیر خوش آمدید</string>
     <string name="disclaimer_introduction">لطفاً پیش از ادامه، سلب مسئولیت زیر را با دقت بخوانید.</string>
     <string name="disclaimer_checkbox_label">سلب مسئولیت را خواندم و الزامات قانونی، مسئولیت‌ها و محدودیت‌های فنی این نرم‌افزار را درک می‌کنم.</string>
