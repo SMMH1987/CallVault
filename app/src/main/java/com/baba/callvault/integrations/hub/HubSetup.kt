@@ -78,6 +78,9 @@ object HubSetup {
                 // Watched folders of past recordings: network and scan interval come from the company.
                 WatchedFolders.applySetup(context, setup.optString("import_network").ifBlank { null },
                     setup.optInt("import_scan_hours", 0).takeIf { it > 0 })
+                // Who makes the text (Avanegar or this phone), and whether the audio goes up at all.
+                HubStt.applySetup(context, setup.optString("stt_engine").ifBlank { null },
+                    if (setup.has("upload_audio")) setup.optBoolean("upload_audio", true) else null)
             } finally {
                 conn.disconnect()
             }

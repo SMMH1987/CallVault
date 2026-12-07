@@ -241,6 +241,13 @@ class HubUploadWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(
 
         return try {
             val callId = client.syncCalls(listOf(row))[row.deviceCallId] ?: return Result.retry()
+            if (!HubStt.uploadAudio(applicationContext)) {
+                // "Text only" (company setting, engine=device): the call row is made so the phone's
+                // offline text has a place to go, and the audio never leaves the phone.
+                applicationContext.getSharedPreferences(IDS, Context.MODE_PRIVATE).edit { putString(name, callId) }
+                AppLogger.i(TAG, "'$name': call sent without audio (text only)")
+                return Result.success()
+            }
             val (sha, size) = digest(uri) ?: return Result.failure()
             val channels = channelCount(uri)
             val result = applicationContext.contentResolver.openInputStream(uri)?.use {
