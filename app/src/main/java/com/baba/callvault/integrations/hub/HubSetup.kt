@@ -104,6 +104,12 @@ object HubSetup {
         s.optInt("audio_bitrate", 0).takeIf { it in AUDIO_BIT_RATE_OPTIONS }?.let(prefs::setAudioBitRate)
         s.optInt("dual_min_bitrate", 0).takeIf { it > 0 }?.let { prefs.setDualMinBitRate(EffectiveBitRate.clampFloor(it)) }
         s.optString("secretary_voice").takeIf { it.isNotBlank() }?.let(prefs::setSecretaryVoice)
+        // When the phone answers for the secretary (modes, rings, work hours, never-answer list): the
+        // company's choice reaches a new phone with the same QR scan. Stored where auto-answer reads it.
+        s.optJSONObject("secretary")?.let { sec ->
+            prefs.setSecretaryProfileCache(sec.toString())
+            sec.optString("audio_route").takeIf { it.startsWith("in_call") }?.let(prefs::setSecretaryAudioRoute)
+        }
         AppLogger.i(TAG, "Company phone setup applied")
     }
 }

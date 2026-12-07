@@ -62,12 +62,18 @@ data class SecretaryConfig(
                 else -> emptyList()
             }.map { it.trim() }.filter { it.isNotEmpty() }.toSet()
             val d = WorkHours.DEFAULT
+            // ISO weekday numbers (1 = Monday), as the hub sends them; missing or empty keeps the default week.
+            val days = when (val v = get("work_days")) {
+                is Iterable<*> -> v.mapNotNull { it?.toString()?.toDoubleOrNull()?.toInt() }
+                is String -> v.split(',').mapNotNull { it.trim().toIntOrNull() }
+                else -> emptyList()
+            }.filter { it in 1..7 }.map { DayOfWeek.of(it) }.toSet().ifEmpty { d.days }
             return SecretaryConfig(
                 enabled = b("secretary_enabled"),
                 modes = modes,
                 afterRings = i("after_rings", 4),
                 afterUnanswered = i("after_unanswered", 5),
-                workHours = d.copy(start = t("work_start", d.start), end = t("work_end", d.end)),
+                workHours = d.copy(days = days, start = t("work_start", d.start), end = t("work_end", d.end)),
                 neverAnswer = never
             )
         }

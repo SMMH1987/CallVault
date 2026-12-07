@@ -79,4 +79,18 @@ class SecretaryPolicyTest {
         assertFalse(c.enabled)
         assertTrue(c.modes.isEmpty())
     }
+
+    /** The flat keys the hub sends in GET /v1/device/setup "secretary" (one QR scan sets a new phone up). */
+    @Test fun hub_setup_keys_are_read() {
+        val hub = mapOf<String, Any?>("secretary_enabled" to true, "activate_after_rings" to true, "activate_off_hours" to true,
+            "activate_always" to false, "after_rings" to 3, "work_days" to listOf(6, 7), "work_start" to "10:00",
+            "work_end" to "18:00", "never_answer" to listOf("09121111111"))
+        val c = SecretaryConfig.fromFlat { hub[it] }
+        assertTrue(c.enabled)
+        assertEquals(setOf(ActivationMode.AFTER_RINGS, ActivationMode.OFF_HOURS), c.modes)
+        assertEquals(3, c.afterRings)
+        assertEquals(setOf(DayOfWeek.SATURDAY, DayOfWeek.SUNDAY), c.workHours.days)
+        assertEquals(LocalTime.of(10, 0), c.workHours.start)
+        assertEquals(setOf("09121111111"), c.neverAnswer)
+    }
 }
