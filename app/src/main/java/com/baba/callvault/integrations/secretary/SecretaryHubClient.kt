@@ -24,7 +24,9 @@ internal class SecretaryHubClient(baseUrl: String, private val token: String) {
 
     data class SpeechKeys(val sttUrl: String, val sttModel: String, val sttKey: String, val languageHints: List<String>,
                           val ttsUrl: String, val ttsModel: String, val ttsKey: String, val ttsLanguage: String,
-                          val voice: String?)
+                          val voice: String?,
+                          /** Extra STT settings from the hub (endpointing, context terms); overrides the app's defaults. */
+                          val sttTuning: org.json.JSONObject? = null)
 
     data class Session(val id: String, val say: String, val transferText: String, val goodbye: String,
                        val maxTurns: Int, val speech: SpeechKeys?)
@@ -106,6 +108,9 @@ internal class SecretaryHubClient(baseUrl: String, private val token: String) {
                     ttsUrl = tts.getString("url"), ttsModel = tts.getString("model"), ttsKey = tts.getString("api_key"),
                     ttsLanguage = tts.optString("language", "fa"),
                     voice = tts.optString("voice").takeIf { v -> v.isNotBlank() && v != "null" },
+                    sttTuning = org.json.JSONObject().also { t ->
+                        for (k in SpeechTuning.STT_KEYS) if (stt.has(k)) t.put(k, stt.get(k))
+                    }.takeIf { it.length() > 0 },
                 )
             }
             return Session(j.getString("id"), j.getString("say"), j.optString("transfer_message"),

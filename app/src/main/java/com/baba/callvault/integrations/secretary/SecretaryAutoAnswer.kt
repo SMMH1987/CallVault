@@ -124,6 +124,7 @@ internal object SecretaryAutoAnswer {
             poll?.cancel(false)
             AppLogger.i(TAG, "Secretary will answer: mode=${d.reason.key}, rings=${ctx.ringCount}; opening the session first")
             synchronized(this) { preparing = true }
+            SecretaryTiming.stage("decided")
             // The session (hub + speech keys) opens WHILE it still rings, and we pick up only when it
             // is ready: no 8 s of silence after answering, and no answer at all if it cannot start.
             startSecretary(app, number) {

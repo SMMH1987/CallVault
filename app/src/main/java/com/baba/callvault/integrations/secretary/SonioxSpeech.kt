@@ -36,6 +36,25 @@ internal object Soniox {
  * collected until Soniox marks the end of the customer's sentence ("<end>" token, endpoint
  * detection), then the sentence goes to [onFinal]. Everything not final yet goes to [onPartial].
  */
+/**
+ * The Soniox real-time settings this project already tuned and measured in the web demo
+ * (soniox-live-agent, preset «متعادل» 28–29 Nov 2026) and that the phone app never carried over:
+ * the official low-latency recipe is endpoint_latency_adjustment_level 2 + endpoint_sensitivity 0.3
+ * + max_endpoint_delay_ms 1500 (docs.soniox.com/stt/rt/endpoint-detection; level and sensitivity work
+ * on stt-rt-v5/v6 only), plus enable_agent_text_input so the model knows what the agent just said
+ * (docs.soniox.com/stt/rt/agent-text-input). The hub may override any of these per company.
+ */
+internal object SpeechTuning {
+    val STT_KEYS = listOf("endpoint_latency_adjustment_level", "endpoint_sensitivity", "max_endpoint_delay_ms",
+        "enable_agent_text_input", "context")
+
+    fun sttDefaults(): JSONObject = JSONObject()
+        .put("endpoint_latency_adjustment_level", 2)
+        .put("endpoint_sensitivity", 0.3)
+        .put("max_endpoint_delay_ms", 1500)
+        .put("enable_agent_text_input", true)
+}
+
 internal class SonioxEars(
     private val keys: SecretaryHubClient.SpeechKeys,
     private val capture: AudioCapture,
@@ -79,9 +98,20 @@ internal class SonioxEars(
         .put("num_channels", 1)
         .put("language_hints", JSONArray(keys.languageHints))
         .put("enable_endpoint_detection", true)
-        // Soniox waits up to 2000 ms (default) after speech ends before it calls the sentence done;
-        // 800 ms (allowed 500..3000) answers sooner. docs.soniox.com/stt/rt/endpoint-detection, 7 Dec 2026.
-        .put("max_endpoint_delay_ms", 800)
+        .also { c ->
+            val tuning = SpeechTuning.sttDefaults()
+            keys.sttTuning?.let { o -> o.keys().forEach { k -> tuning.put(k, o.get(k)) } }
+            tuning.keys().forEach { k -> c.put(k, tuning.get(k)) }
+        }
+
+    /**
+     * Tells Soniox what the secretary is about to say (enable_agent_text_input, stt-rt-v6): short
+     * answers after it ("بله", "نه") are recognised better and its own voice is filtered if it leaks in.
+     */
+    fun agentText(text: String) {
+        val ws = socket ?: return
+        runCatching { ws.send(JSONObject().put("type", "agent_text").put("text", text).put("end_of_segment", true).toString()) }
+    }
 
     private fun pump(ws: WebSocket) {
         val buf = ByteArray(capture.sampleRate / 10 * 2)          // 100 ms frames
@@ -103,13 +133,14 @@ internal class SonioxEars(
             val s = t.optString("text")
             when {
                 s == "<end>" -> end = true
-                t.optBoolean("is_final") -> finalText.append(s)
-                else -> live.append(s)
+                t.optBoolean("is_final") -> { finalText.append(s); if (s.isNotBlank()) SecretaryTiming.word() }
+                else -> { live.append(s); if (s.isNotBlank()) SecretaryTiming.word() }
             }
         }
         if (end && finalText.isNotBlank()) {
             val sentence = finalText.toString().trim()
             finalText.setLength(0)
+            SecretaryTiming.final()
             onFinal(sentence)
         } else {
             onPartial((finalText.toString() + live).trim())
@@ -128,6 +159,8 @@ internal class SonioxEars(
  * Text-to-speech (Soniox real-time TTS). One socket per sentence: config, the text, end of text;
  * audio arrives as base64 PCM chunks and goes straight to [playback].
  */
+private const val SPARE_MAX_AGE_MS = 15_000L
+
 internal class SonioxMouth(
     private val keys: SecretaryHubClient.SpeechKeys,
     private val playback: AudioPlayback,
@@ -136,26 +169,61 @@ internal class SonioxMouth(
     @Volatile private var socket: WebSocket? = null
     @Volatile private var generation = 0
 
+    /**
+     * A TTS socket opened ahead of time, so a sentence does not wait for the TLS + WebSocket handshake
+     * (the web demo measured this as «اتصال TTS»; Vapi/LiveKit pre-connect the same way). Listener
+     * calls go to whoever takes it. Thrown away after [SPARE_MAX_AGE_MS] so it never hits an idle timeout.
+     */
+    private inner class Spare {
+        @Volatile var target: WebSocketListener? = null
+        @Volatile var open = false
+        @Volatile var failed = false
+        val born = android.os.SystemClock.elapsedRealtime()
+        val ws: WebSocket = Soniox.open(keys.ttsUrl, keys.ttsKey, object : WebSocketListener() {
+            override fun onOpen(webSocket: WebSocket, response: Response) { open = true; target?.onOpen(webSocket, response) }
+            override fun onMessage(webSocket: WebSocket, text: String) { target?.onMessage(webSocket, text) }
+            override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) { failed = true; target?.onFailure(webSocket, t, response) }
+        })
+        fun fresh() = !failed && android.os.SystemClock.elapsedRealtime() - born < SPARE_MAX_AGE_MS
+    }
+    @Volatile private var spare: Spare? = null
+
+    /** Opens the next socket now; called at the start of the call and after every sentence. */
+    fun prewarm() {
+        val old = spare
+        if (old != null && old.fresh()) return
+        old?.ws?.cancel()
+        spare = runCatching { Spare() }.getOrNull()
+    }
+
     override fun say(text: String, onDone: (String?) -> Unit) {
         val gen = ++generation
         val done = AtomicBoolean(false)
         fun finish(err: String?) { if (done.compareAndSet(false, true)) onDone(err) }
         playback.begin()
-        socket = Soniox.open(keys.ttsUrl, keys.ttsKey, object : WebSocketListener() {
-            override fun onOpen(webSocket: WebSocket, response: Response) {
-                val config = JSONObject().put("stream_id", "s$gen").put("model", keys.ttsModel)
-                    .put("language", keys.ttsLanguage).put("audio_format", "pcm_s16le").put("sample_rate", playback.sampleRate)
-                config.put("voice", keys.voice?.takeIf { it.isNotBlank() } ?: Soniox.DEFAULT_VOICE)   // Soniox TTS refuses a config without a voice
-                webSocket.send(config.toString())
-                webSocket.send(JSONObject().put("stream_id", "s$gen").put("text", text).put("text_end", false).toString())
-                webSocket.send(JSONObject().put("stream_id", "s$gen").put("text", "").put("text_end", true).toString())
-            }
+        SecretaryTiming.sayStarted()
+        val firstAudio = AtomicBoolean(false)
+        val configSent = AtomicBoolean(false)
+        fun sendConfig(webSocket: WebSocket) {
+            if (!configSent.compareAndSet(false, true)) return
+            val config = JSONObject().put("stream_id", "s$gen").put("model", keys.ttsModel)
+                .put("language", keys.ttsLanguage).put("audio_format", "pcm_s16le").put("sample_rate", playback.sampleRate)
+            config.put("voice", keys.voice?.takeIf { it.isNotBlank() } ?: Soniox.DEFAULT_VOICE)   // Soniox TTS refuses a config without a voice
+            webSocket.send(config.toString())
+            webSocket.send(JSONObject().put("stream_id", "s$gen").put("text", text).put("text_end", false).toString())
+            webSocket.send(JSONObject().put("stream_id", "s$gen").put("text", "").put("text_end", true).toString())
+        }
+        val listener = object : WebSocketListener() {
+            override fun onOpen(webSocket: WebSocket, response: Response) = sendConfig(webSocket)
 
             override fun onMessage(webSocket: WebSocket, text: String) {
                 if (gen != generation) return
                 val m = runCatching { JSONObject(text) }.getOrNull() ?: return
                 if (m.has("error_code")) { finish("TTS: " + m.optString("error_message")); webSocket.cancel(); return }
-                m.optString("audio").takeIf { it.isNotEmpty() }?.let { playback.write(Base64.decode(it, Base64.DEFAULT)) }
+                m.optString("audio").takeIf { it.isNotEmpty() }?.let {
+                    if (firstAudio.compareAndSet(false, true)) SecretaryTiming.firstAudio()
+                    playback.write(Base64.decode(it, Base64.DEFAULT))
+                }
                 if (m.optBoolean("audio_end") || m.optBoolean("terminated")) {
                     webSocket.close(1000, null)
                     Thread({ playback.drain(); if (gen == generation) finish(null) }, "secretary-tts-drain").start()
@@ -165,7 +233,24 @@ internal class SonioxMouth(
             override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
                 if (gen == generation) finish("TTS: ${t.message ?: response?.code}")
             }
-        })
+        }
+        val warm = spare?.takeIf { it.fresh() }
+        if (warm == null) spare?.ws?.cancel()
+        spare = null
+        if (warm != null) {
+            warm.target = listener
+            socket = warm.ws
+            if (warm.open) sendConfig(warm.ws)   // already open: no onOpen will come; configSent guards the race
+        } else {
+            socket = Soniox.open(keys.ttsUrl, keys.ttsKey, listener)
+        }
+        prewarm()
+    }
+
+    /** End of the call: drop the socket kept warm for a next sentence. */
+    fun release() {
+        spare?.ws?.cancel()
+        spare = null
     }
 
     override fun stop() {

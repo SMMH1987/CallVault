@@ -46,6 +46,7 @@ internal object LiveSecretary {
     private var engine: SecretaryEngine? = null
     private var ticker: ScheduledFuture<*>? = null
     private var playback: AudioPlayback? = null
+    private var mouthNow: SonioxMouth? = null
     private var appContext: Context? = null
     /** Opened by the phone going off-hook after an auto-answer; the audio waits for it. */
     @Volatile private var lineUp: CountDownLatch? = null
@@ -80,6 +81,7 @@ internal object LiveSecretary {
             if (route == AudioRoute.IN_CALL_DIRECT && !RecorderConnection.isConnected) {
                 fail("سرویس ضبط پوسته (shell) وصل نیست؛ منشی بدون آن صدای تماس را نمی‌شنود"); return@execute
             }
+            SecretaryTiming.stage("hub_session_request")
             val session = try {
                 hub.start("live-" + System.currentTimeMillis(), phone, voice)
             } catch (e: SecretaryHubClient.HubError) {
@@ -91,16 +93,19 @@ internal object LiveSecretary {
             } catch (e: Exception) {
                 fail("هسته در دسترس نیست: ${e.message}"); return@execute
             }
+            SecretaryTiming.stage("hub_session_ready")
             val keys = session.speech
             if (keys == null) { fail("روی هسته کلید Soniox تنظیم نشده؛ منشی صوتی بدون آن کار نمی‌کند"); return@execute }
             // The panel over the call screen: get its permission now, while it still rings.
             if (route.inCall) SecretaryOverlay.ensurePermission(app)
             if (answer != null) {
                 if (aborted) { fail("تماس پیش از پاسخ قطع شد"); return@execute }
+                SecretaryTiming.stage("answer")
                 answer()
                 if (lineUp?.await(8, TimeUnit.SECONDS) != true || aborted) {
                     fail("خط وصل نشد"); return@execute
                 }
+                SecretaryTiming.stage("line_up")
             }
             loop.execute { wire(app, hub, session, keys, route) }
         }
@@ -134,17 +139,27 @@ internal object LiveSecretary {
             onFinal = { t -> loop.execute { e.onFinal(t) } },
             onError = { msg -> loop.execute { _ui.value = _ui.value.copy(error = msg); e.takeover() } })
         val brain = object : SecretaryEngine.Brain {
-            override fun turn(text: String) = hub.turn(session.id, text)
+            override fun turn(text: String): SecretaryEngine.Reply {
+                val t0 = android.os.SystemClock.elapsedRealtime()
+                return hub.turn(session.id, text).also { SecretaryTiming.hub(android.os.SystemClock.elapsedRealtime() - t0) }
+            }
             override fun takeover() = hub.takeover(session.id)
             override fun end(outcome: String?, talkSeconds: Int) = hub.end(session.id, outcome, talkSeconds)
         }
+        val voice = SonioxMouth(keys, out).also { mouthNow = it }
+        // Tell speech-to-text what the secretary is about to say (enable_agent_text_input).
+        val mouth = object : SecretaryEngine.Mouth {
+            override fun say(text: String, onDone: (String?) -> Unit) { ears.agentText(text); voice.say(text, onDone) }
+            override fun stop() = voice.stop()
+        }
         e = SecretaryEngine(
-            brain = brain, mouth = SonioxMouth(keys, out), ears = ears,
+            brain = brain, mouth = mouth, ears = ears,
             config = SecretaryEngine.Config(transferText = session.transferText.ifBlank { "شما را به همکارم وصل می‌کنم." }),
             post = { loop.execute(it) }, background = { io.execute(it) }, clock = { System.currentTimeMillis() },
             onState = { s -> _ui.value = _ui.value.copy(state = s, running = !s.phase.finished, starting = false) },
         )
         engine = e
+        SecretaryTiming.stage("audio_wired")
         _ui.value = _ui.value.copy(starting = false, running = true)
         e.start(session.say)
         ticker = loop.scheduleWithFixedDelay({ e.tick(); if (e.current.phase.finished) cleanupSoon() }, 1, 1, TimeUnit.SECONDS)
@@ -173,6 +188,7 @@ internal object LiveSecretary {
         ticker = null
         // Let the last sentence (transfer / goodbye) finish before the speaker is released.
         loop.schedule(Runnable {
+            mouthNow?.release(); mouthNow = null
             playback?.close(); playback = null; engine = null
             appContext?.let { muteMic(it, false); SecretaryCallControls.hide(it) }
             SecretaryOverlay.hide()

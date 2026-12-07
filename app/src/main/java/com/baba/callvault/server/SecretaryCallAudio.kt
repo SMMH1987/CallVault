@@ -78,6 +78,7 @@ internal class SecretaryCallAudio {
     /** Opens a track on the call's uplink and returns the write end of a pipe feeding it, or null. */
     fun openPlayback(sampleRate: Int): ParcelFileDescriptor? {
         closeTrack()
+        SecretaryVoiceTap.clear()
         val min = AudioTrack.getMinBufferSize(sampleRate, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT)
         val t = runCatching {
             AudioTrack.Builder()
@@ -106,7 +107,10 @@ internal class SecretaryCallAudio {
                 while (track === t) {
                     val n = input.read(buf)
                     if (n < 0) break
-                    if (n > 0) synchronized(this) { t.write(buf, 0, n) }
+                    if (n > 0) {
+                        synchronized(this) { t.write(buf, 0, n) }
+                        SecretaryVoiceTap.push(buf, n, sampleRate)   // into the recording's left channel
+                    }
                 }
             } catch (e: Exception) {
                 AppLogger.i(TAG, "mouth: pipe closed (${e.message})")
@@ -127,6 +131,7 @@ internal class SecretaryCallAudio {
         synchronized(this) {
             runCatching {
                 t.pause(); t.flush()
+                SecretaryVoiceTap.clear()
                 playIn?.let { s -> val skip = ByteArray(4096); while (s.available() > 0) s.read(skip) }
                 t.play()
             }
