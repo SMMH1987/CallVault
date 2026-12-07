@@ -14,11 +14,17 @@ package com.baba.callvault.integrations.secretary
  *   GREETING ─spoken─▶ LISTENING ─customer finished a sentence─▶ THINKING ─hub reply─▶ SPEAKING
  *        ▲                                                                              │
  *        └──────────────────────── action "continue" ◀───────────────────────────────────┘
- *   action "transfer" / the employee's take-over button ─▶ TRANSFERRED     action "end" ─▶ ENDED
+ *   action "transfer" / hub, speech-to-text or text-to-speech failure ─▶ CALLING_STAFF
+ *   CALLING_STAFF ─employee presses «جواب می‌دهم»─▶ TRANSFERRED     action "end" ─▶ ENDED
+ *   CALLING_STAFF ─nobody within [Config.staffWaitMs]─▶ the secretary takes a message ─▶ ENDED "callback"
  *
  * Barge-in: when the customer starts talking while the secretary speaks, playback stops at once
- * and the secretary listens (same as Google Call Screen and most voice agents). Any failure of the
- * hub, the model or the speech service hands the call to a person; the secretary never guesses.
+ * and the secretary listens (same as Google Call Screen and most voice agents).
+ *
+ * Hand-over is a "warm transfer" (Vapi, Retell): the person must confirm before the caller is theirs.
+ * The phone rings for the staff, the caller hears a hold sentence, the microphone stays muted, and if
+ * nobody presses the button the secretary comes back and takes a message instead of leaving the
+ * caller in silence (A56 test, 7 Dec 2026: the call stayed open and silent after a hand-over).
  *
  * Threading: every public method must be called on one serial thread ([post] runs work there);
  * slow work (the hub call) runs through [background] and comes back through [post].
@@ -32,8 +38,9 @@ class SecretaryEngine(
     private val background: (() -> Unit) -> Unit,
     private val clock: () -> Long,
     private val onState: (State) -> Unit,
+    private val staff: Staff = Staff.NONE,
 ) {
-    enum class Phase { IDLE, GREETING, LISTENING, THINKING, SPEAKING, TRANSFERRED, ENDED;
+    enum class Phase { IDLE, GREETING, LISTENING, THINKING, SPEAKING, CALLING_STAFF, TRANSFERRED, ENDED;
         val finished get() = this == TRANSFERRED || this == ENDED
     }
 
@@ -70,9 +77,27 @@ class SecretaryEngine(
         fun stop()
     }
 
+    /** The people side of the phone: a ring that calls the staff over, and hanging up the call. */
+    interface Staff {
+        fun ring(on: Boolean)
+        fun endCall()
+        object NONE : Staff { override fun ring(on: Boolean) {}; override fun endCall() {} }
+    }
+
     data class Config(
         val transferText: String,
         val repromptText: String = "ببخشید، صدایتان را نشنیدم. می‌شنوید؟",
+        val holdText: String = "لطفاً چند لحظه پشت خط بمانید؛ همکارم را صدا می‌زنم.",
+        val holdAgainText: String = "هنوز همکارم را صدا می‌زنم؛ ممنون از صبرتان.",
+        val staffHereText: String = "همکارم پشت خط است، بفرمایید.",
+        val noStaffText: String = "همکارم الان در دسترس نیست. لطفاً نام و پیامتان را بگویید تا با شما تماس بگیرد.",
+        val messageTakenText: String = "پیامتان ثبت شد. همکارم به‌زودی با شما تماس می‌گیرد. خدانگهدار.",
+        val sorryText: String = "ببخشید، ارتباط مشکل دارد. همکارم به‌زودی با شما تماس می‌گیرد. خدانگهدار.",
+        val noInputText: String = "صدایی نمی‌شنوم. همکارم با شما تماس می‌گیرد. خدانگهدار.",
+        /** How long the phone rings for the staff before the secretary comes back (Retell's human-detection timeout is 30 s). */
+        val staffWaitMs: Long = 20_000,
+        /** The caller hears a hold sentence this often while the staff is called, never a long silence. */
+        val holdRepeatMs: Long = 8_000,
         /** Characters of live (non-final) speech that count as barge-in; 1-2 is often noise. */
         val bargeInChars: Int = 3,
         val silenceMs: Long = 12_000,
@@ -89,6 +114,13 @@ class SecretaryEngine(
     private var finished = false
     /** Each utterance gets a number, so a late "done" from a stopped utterance is ignored. */
     private var utterance = 0
+    private var callingSince = 0L
+    private var lastHoldAt = 0L
+    /** Speech-to-text / text-to-speech still work; decides what the secretary can do after a failed hand-over. */
+    private var earsOk = true
+    private var mouthOk = true
+    /** Nobody answered the hand-over: the secretary now only takes a message, it never transfers again. */
+    private var messageMode = false
 
     val current: State get() = state
 
@@ -104,6 +136,7 @@ class SecretaryEngine(
         if (state.phase.finished) return
         val t = text.trim()
         if (t.isNotEmpty()) lastHeardAt = clock()
+        if (state.phase == Phase.CALLING_STAFF) { update(state.copy(partial = t)); return }
         if ((state.phase == Phase.SPEAKING || state.phase == Phase.GREETING) && t.length >= config.bargeInChars) {
             utterance++
             mouth.stop()
@@ -120,23 +153,25 @@ class SecretaryEngine(
         reprompts = 0
         update(state.copy(lines = state.lines + Line(Speaker.CUSTOMER, t), partial = ""))
         when (state.phase) {
-            Phase.THINKING -> { if (pending.isNotEmpty()) pending.append(' '); pending.append(t) }
+            Phase.THINKING, Phase.CALLING_STAFF -> { if (pending.isNotEmpty()) pending.append(' '); pending.append(t) }
             Phase.SPEAKING, Phase.GREETING -> { utterance++; mouth.stop(); ask(t) }
             else -> ask(t)
         }
     }
 
-    /** The employee pressed «من ادامه می‌دهم»: one sentence from the secretary, then the call is theirs. */
+    /** The employee pressed «من ادامه می‌دهم» / «جواب می‌دهم»: one sentence from the secretary, then the call is theirs. */
     fun takeover(note: String? = null) {
         if (state.phase.finished || state.phase == Phase.IDLE) return
+        val line = if (state.phase == Phase.CALLING_STAFF) config.staffHereText else config.transferText
+        staff.ring(false)
         utterance++
         mouth.stop()
         ears.stop()
-        val lines = state.lines + Line(Speaker.AGENT, config.transferText) +
+        val lines = state.lines + Line(Speaker.AGENT, line) +
             listOfNotNull(note?.takeIf { it.isNotBlank() }?.let { Line(Speaker.EMPLOYEE, it) })
         update(state.copy(phase = Phase.TRANSFERRED, lines = lines, partial = ""))
         background { runCatching { brain.takeover() } }
-        mouth.say(config.transferText) { }
+        if (mouthOk) mouth.say(line) { }
         finish("transferred")
     }
 
@@ -146,12 +181,31 @@ class SecretaryEngine(
         utterance++
         mouth.stop()
         ears.stop()
+        val waiting = state.phase == Phase.CALLING_STAFF || messageMode
         if (!state.phase.finished) update(state.copy(phase = Phase.ENDED, partial = ""))
-        finish(state.outcome ?: "hangup")
+        finish(state.outcome ?: if (waiting) "callback" else "hangup")
     }
 
-    /** Called about once a second: re-prompts after silence, then gives up. */
+    /** Speech-to-text stopped working: nobody hears the caller any more, so the staff is called. */
+    fun earsFailed(error: String) {
+        if (state.phase.finished || state.phase == Phase.IDLE) return
+        earsOk = false
+        ears.stop()
+        update(state.copy(error = error))
+        if (state.phase == Phase.CALLING_STAFF) return
+        utterance++
+        mouth.stop()
+        callStaff(sayHold = true)
+    }
+
+    /** Called about once a second: re-prompts after silence, then gives up; rings the staff, then takes a message. */
     fun tick() {
+        if (state.phase == Phase.CALLING_STAFF) {
+            val now = clock()
+            if (now - callingSince >= config.staffWaitMs) { staff.ring(false); staffMissed() }
+            else if (mouthOk && now - lastHoldAt >= config.holdRepeatMs) { lastHoldAt = now; sayOnly(config.holdAgainText) }
+            return
+        }
         if (state.phase != Phase.LISTENING) return
         if (clock() - lastHeardAt < config.silenceMs) return
         lastHeardAt = clock()
@@ -162,8 +216,8 @@ class SecretaryEngine(
         } else {
             nextAction = "end"
             nextOrderComplete = false
-            finishAfterSpeaking = "no_input"
-            speak(config.transferText, Phase.SPEAKING)
+            finishAfterSpeaking = if (messageMode) "callback" else "no_input"
+            speak(config.noInputText, Phase.SPEAKING)
         }
     }
 
@@ -179,10 +233,18 @@ class SecretaryEngine(
 
     private fun onReply(result: Result<Reply>) {
         if (state.phase != Phase.THINKING) return            // taken over or hung up meanwhile
-        val r = result.getOrNull()?.takeIf { it.say.isNotBlank() && it.action in ACTIONS }
-            ?: Reply(config.transferText, "transfer", false)
         val err = result.exceptionOrNull()?.message
         if (err != null) update(state.copy(error = err))
+        val ok = result.getOrNull()?.takeIf { it.say.isNotBlank() && it.action in ACTIONS }
+        if (messageMode && (ok == null || ok.action == "transfer")) {
+            // The staff already did not come: close with the message taken instead of a second hand-over.
+            nextAction = "end"; finishAfterSpeaking = "callback"
+            speak(config.messageTakenText, Phase.SPEAKING)
+            return
+        }
+        if (ok == null) { callStaff(sayHold = true); return }     // hub or model failed: a person, never a guess
+        val r = ok
+        if (messageMode && r.action == "end" && !r.orderComplete) finishAfterSpeaking = "callback"
         nextAction = r.action
         nextOrderComplete = r.orderComplete
         speak(r.say, Phase.SPEAKING)
@@ -197,19 +259,20 @@ class SecretaryEngine(
     private fun spoken(id: Int, error: String?) {
         if (id != utterance || state.phase.finished) return
         lastHeardAt = clock()
-        if (error != null) {                                   // speech service failed: a person takes over
-            update(state.copy(phase = Phase.TRANSFERRED, error = error))
-            ears.stop()
-            finish("error")
+        if (error != null) {                                   // text-to-speech failed: call a person
+            mouthOk = false
+            update(state.copy(error = error))
+            callStaff(sayHold = false)
             return
         }
         if (state.phase == Phase.GREETING) { update(state.copy(phase = Phase.LISTENING)); return }
         when (nextAction) {
-            "transfer" -> { ears.stop(); update(state.copy(phase = Phase.TRANSFERRED)); finish("transferred") }
+            "transfer" -> callStaff(sayHold = false)          // the model already said it is calling a colleague
             "end" -> {
                 ears.stop()
                 update(state.copy(phase = Phase.ENDED))
                 finish(finishAfterSpeaking ?: if (nextOrderComplete) "order" else "info")
+                staff.endCall()                                // goodbye said: the line does not stay open and silent
             }
             else -> {
                 update(state.copy(phase = Phase.LISTENING))
@@ -218,9 +281,41 @@ class SecretaryEngine(
         }
     }
 
+    /** Warm hand-over: ring the staff, keep the caller company, never open the line by itself. */
+    private fun callStaff(sayHold: Boolean) {
+        if (state.phase.finished || state.phase == Phase.CALLING_STAFF) return
+        if (messageMode) {                                     // nobody came the first time: do not ring again
+            if (mouthOk) { nextAction = "end"; finishAfterSpeaking = "callback"; speak(config.messageTakenText, Phase.SPEAKING) }
+            else { update(state.copy(phase = Phase.ENDED)); finish("callback"); staff.endCall() }
+            return
+        }
+        callingSince = clock(); lastHoldAt = callingSince
+        update(state.copy(phase = Phase.CALLING_STAFF, partial = ""))
+        staff.ring(true)
+        if (sayHold && mouthOk) sayOnly(config.holdText)
+    }
+
+    /** Nobody pressed the button in time. */
+    private fun staffMissed() {
+        messageMode = true
+        when {
+            !mouthOk -> { ears.stop(); update(state.copy(phase = Phase.ENDED)); finish("callback"); staff.endCall() }
+            !earsOk -> { nextAction = "end"; finishAfterSpeaking = "callback"; speak(config.sorryText, Phase.SPEAKING) }
+            else -> { nextAction = "continue"; speak(config.noStaffText, Phase.SPEAKING) }
+        }
+    }
+
+    /** A sentence that does not move the conversation on (hold messages). */
+    private fun sayOnly(text: String) {
+        val id = ++utterance
+        update(state.copy(lines = state.lines + Line(Speaker.AGENT, text)))
+        mouth.say(text) { error -> if (error != null) post { if (id == utterance) mouthOk = false } }
+    }
+
     private fun finish(outcome: String) {
         if (finished) return
         finished = true
+        staff.ring(false)
         update(state.copy(outcome = outcome))
         val seconds = ((clock() - startedAt) / 1000).toInt().coerceAtLeast(0)
         background { runCatching { brain.end(outcome, seconds) } }

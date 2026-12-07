@@ -11,6 +11,7 @@ package com.baba.callvault.integrations.secretary
 import com.baba.callvault.integrations.secretary.SecretaryEngine.Phase
 import com.baba.callvault.integrations.secretary.SecretaryEngine.Reply
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -26,6 +27,8 @@ class SecretaryEngineTest {
         val ended = mutableListOf<String?>()
         var now = 0L
         val asked = mutableListOf<String>()
+        var ringing = false
+        var hungUp = 0
 
         val engine = SecretaryEngine(
             brain = object : SecretaryEngine.Brain {
@@ -43,6 +46,10 @@ class SecretaryEngineTest {
             },
             config = SecretaryEngine.Config(transferText = "وصل می‌کنم", repromptText = "می‌شنوید؟", silenceMs = 10_000),
             post = { it() }, background = { it() }, clock = { now }, onState = {},
+            staff = object : SecretaryEngine.Staff {
+                override fun ring(on: Boolean) { ringing = on }
+                override fun endCall() { hungUp++ }
+            },
         )
 
         fun finishSpeaking(error: String? = null) { val d = pendingDone; pendingDone = null; d?.invoke(error) }
@@ -82,13 +89,18 @@ class SecretaryEngineTest {
         assertEquals(listOf("قیمت؟", "ببخشید، ارسال دارید؟"), r.asked)
     }
 
-    @Test fun `hub failure hands the call to a person`() {
+    @Test fun `hub failure rings the staff and keeps the caller on hold`() {
         val r = Rig(listOf(null))
         r.engine.start("سلام"); r.finishSpeaking()
         r.engine.onFinal("سلام")
-        assertEquals("وصل می‌کنم", r.said.last())
-        r.finishSpeaking()
+        assertEquals(Phase.CALLING_STAFF, r.phase)
+        assertTrue(r.ringing)
+        assertEquals(SecretaryEngine.Config("x").holdText, r.said.last())
+        assertTrue(r.ended.isEmpty())                          // the call is not handed over blind
+        r.engine.takeover()                                     // the staff pressed «جواب می‌دهم»
         assertEquals(Phase.TRANSFERRED, r.phase)
+        assertFalse(r.ringing)
+        assertEquals(SecretaryEngine.Config("x").staffHereText, r.said.last())
         assertEquals(listOf<String?>("transferred"), r.ended)
     }
 
@@ -105,12 +117,64 @@ class SecretaryEngineTest {
         assertEquals(listOf<String?>("transferred"), r.ended)   // ended once only
     }
 
-    @Test fun `speech service failure transfers`() {
+    @Test fun `model transfer with nobody answering takes a message`() {
+        val c = SecretaryEngine.Config("x")
+        val r = Rig(listOf(Reply("به همکارم وصلتان می‌کنم", "transfer", false), Reply("وصل می‌کنم", "transfer", false)))
+        r.engine.start("سلام"); r.finishSpeaking()
+        r.engine.onFinal("با مدیر کار دارم")
+        r.finishSpeaking()
+        assertEquals(Phase.CALLING_STAFF, r.phase)
+        assertTrue(r.ringing)
+        r.now = 8_000; r.engine.tick()
+        assertEquals(c.holdAgainText, r.said.last())            // never a long silence for the caller
+        r.engine.onFinal("من منتظرم")                           // kept for later, not sent while waiting
+        assertEquals(1, r.asked.size)
+        r.now = 20_000; r.engine.tick()
+        assertFalse(r.ringing)
+        assertEquals(c.noStaffText, r.said.last())
+        r.finishSpeaking()                                       // then the queued sentence goes to the hub
+        assertEquals("من منتظرم", r.asked.last())
+        r.finishSpeaking()                                       // hub wants to transfer again: no second hand-over
+        assertEquals(c.messageTakenText, r.said.last())
+        r.finishSpeaking()
+        assertEquals(Phase.ENDED, r.phase)
+        assertEquals(listOf<String?>("callback"), r.ended)
+        assertEquals(1, r.hungUp)
+    }
+
+    @Test fun `speech-to-text failure rings the staff then apologises`() {
+        val c = SecretaryEngine.Config("x")
+        val r = Rig()
+        r.engine.start("سلام"); r.finishSpeaking()
+        r.engine.earsFailed("STT: 400")
+        assertEquals(Phase.CALLING_STAFF, r.phase)
+        assertFalse(r.earsOn)
+        r.now = 20_000; r.engine.tick()
+        assertEquals(c.sorryText, r.said.last())
+        r.finishSpeaking()
+        assertEquals(listOf<String?>("callback"), r.ended)
+        assertEquals(1, r.hungUp)
+    }
+
+    @Test fun `speech service failure rings the staff then hangs up politely`() {
         val r = Rig()
         r.engine.start("سلام")
         r.finishSpeaking("TTS: 401")
-        assertEquals(Phase.TRANSFERRED, r.phase)
-        assertEquals(listOf<String?>("error"), r.ended)
+        assertEquals(Phase.CALLING_STAFF, r.phase)
+        assertTrue(r.ringing)
+        r.now = 20_000; r.engine.tick()
+        assertEquals(Phase.ENDED, r.phase)
+        assertEquals(listOf<String?>("callback"), r.ended)
+        assertEquals(1, r.hungUp)
+    }
+
+    @Test fun `caller hanging up while the staff is called needs a call back`() {
+        val r = Rig(listOf(null))
+        r.engine.start("سلام"); r.finishSpeaking()
+        r.engine.onFinal("سلام")
+        r.engine.hangup()
+        assertFalse(r.ringing)
+        assertEquals(listOf<String?>("callback"), r.ended)
     }
 
     @Test fun `silence re-prompts once then ends`() {
@@ -121,6 +185,7 @@ class SecretaryEngineTest {
         r.now = 22_000; r.engine.tick(); r.finishSpeaking()
         assertEquals(Phase.ENDED, r.phase)
         assertEquals(listOf<String?>("no_input"), r.ended)
+        assertEquals(1, r.hungUp)                               // the line is closed, not left open and silent
     }
 
     @Test fun `speech during thinking is queued for the next turn`() {

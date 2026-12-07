@@ -123,6 +123,11 @@ internal object SecretaryOverlay {
                 scroll.post { scroll.fullScroll(View.FOCUS_DOWN) }
                 speaker.text = if (ui.speaker) "پخش روی گوشی" else "پخش روی بلندگو"
                 (ui.error ?: s.error)?.let { mic.text = it }
+                val calling = s.phase == SecretaryEngine.Phase.CALLING_STAFF
+                title.text = if (calling) "مشتری منتظر شماست! جواب دهید" else "منشی هوشمند پشت خط است"
+                takeover.text = if (calling) "جواب می‌دهم" else "من ادامه می‌دهم"
+                (root.background as? GradientDrawable)?.setColor(if (calling) 0xF0B71C1C.toInt() else 0xF0101820.toInt())
+                if (calling) mic.text = "میکروفون تا زدن «جواب می‌دهم» بسته می‌ماند"
                 if (s.phase.finished) {
                     takeover.isEnabled = false
                     mic.text = if (s.phase == SecretaryEngine.Phase.TRANSFERRED) "میکروفون باز شد؛ صحبت کنید" else "مکالمهٔ منشی تمام شد"
@@ -140,7 +145,7 @@ internal object SecretaryOverlay {
 
     @SuppressLint("MissingPermission")   // ANSWER_PHONE_CALLS is required for the auto-answer that put us here
     @Suppress("DEPRECATION")
-    private fun endCall(app: Context) {
+    fun endCall(app: Context) {
         runCatching { app.getSystemService(TelecomManager::class.java)?.endCall() }
             .onFailure { AppLogger.w(TAG, "endCall: ${it.message}") }
     }

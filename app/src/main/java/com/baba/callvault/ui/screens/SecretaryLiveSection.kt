@@ -223,6 +223,7 @@ private fun phaseLabel(p: SecretaryEngine.Phase) = when (p) {
     SecretaryEngine.Phase.LISTENING -> R.string.secl_phase_listening
     SecretaryEngine.Phase.THINKING -> R.string.secl_phase_thinking
     SecretaryEngine.Phase.SPEAKING -> R.string.secl_phase_speaking
+    SecretaryEngine.Phase.CALLING_STAFF -> R.string.secl_phase_calling_staff
     SecretaryEngine.Phase.TRANSFERRED -> R.string.secl_phase_transferred
     SecretaryEngine.Phase.ENDED -> R.string.secl_phase_ended
 }

@@ -142,13 +142,13 @@ internal object LiveSecretary {
         val ears = SonioxEars(keys, AudioCapture(route),
             onPartial = { t -> loop.execute { e.onPartial(t) } },
             onFinal = { t -> loop.execute { e.onFinal(t) } },
-            onError = { msg -> loop.execute { _ui.value = _ui.value.copy(error = msg); e.takeover() } })
+            onError = { msg -> loop.execute { _ui.value = _ui.value.copy(error = msg); e.earsFailed(msg) } })
         val brain = object : SecretaryEngine.Brain {
             override fun turn(text: String): SecretaryEngine.Reply {
                 val t0 = android.os.SystemClock.elapsedRealtime()
                 return hub.turn(session.id, text).also {
                     SecretaryTiming.hub(android.os.SystemClock.elapsedRealtime() - t0)
-                    if (it.action == "transfer") SecretaryTiming.handover("the model chose to transfer")
+                    if (it.action == "transfer") SecretaryTiming.handover("the model asked for a colleague (staff called)")
                 }
             }
             override fun takeover() = hub.takeover(session.id)
@@ -166,6 +166,14 @@ internal object LiveSecretary {
             config = SecretaryEngine.Config(transferText = session.transferText.ifBlank { "شما را به همکارم وصل می‌کنم." }),
             post = { loop.execute(it) }, background = { io.execute(it) }, clock = { System.currentTimeMillis() },
             onState = { s -> _ui.value = _ui.value.copy(state = s, running = !s.phase.finished, starting = false) },
+            staff = object : SecretaryEngine.Staff {
+                override fun ring(on: Boolean) {
+                    if (!route.inCall) return
+                    if (on) SecretaryTiming.stage("staff_called")
+                    StaffAlarm.ring(app, on)
+                }
+                override fun endCall() { if (route.inCall) SecretaryOverlay.endCall(app) }
+            },
         )
         engine = e
         SecretaryTiming.stage("audio_wired")
@@ -174,9 +182,10 @@ internal object LiveSecretary {
         ticker = loop.scheduleWithFixedDelay({ e.tick(); if (e.current.phase.finished) cleanupSoon() }, 1, 1, TimeUnit.SECONDS)
     }
 
-    /** «من ادامه می‌دهم»: the secretary says the hand-over sentence, then the microphone opens. */
+    /** «من ادامه می‌دهم» / «جواب می‌دهم»: the secretary says one sentence, then the microphone opens. Only this opens it. */
     fun takeover() = loop.execute {
-        SecretaryTiming.handover("the employee pressed take over")
+        SecretaryTiming.handover(if (engine?.current?.phase == SecretaryEngine.Phase.CALLING_STAFF)
+            "the employee answered the staff call" else "the employee pressed take over")
         engine?.takeover()
         // Free the microphone right after the hand-over sentence, not after the 4 s cleanup.
         loop.schedule(Runnable { appContext?.let { muteMic(it, false) } }, 2500, TimeUnit.MILLISECONDS)
@@ -199,6 +208,7 @@ internal object LiveSecretary {
         ticker = null
         // Let the last sentence (transfer / goodbye) finish before the speaker is released.
         loop.schedule(Runnable {
+            appContext?.let { StaffAlarm.ring(it, false) }
             mouthNow?.release(); mouthNow = null
             playback?.close(); playback = null; engine = null
             appContext?.let { muteMic(it, false); SecretaryCallControls.hide(it) }
