@@ -173,7 +173,7 @@ internal object LiveSecretary {
             brain = brain, mouth = mouth, ears = ears,
             config = SecretaryEngine.CallBack.fill(
                 SecretaryEngine.Config(transferText = session.transferText.ifBlank { "شما را به همکارم وصل می‌کنم." }),
-                inHours = inWorkHours(app), ringStaff = inWorkHours(app) || callStaffOffHours(app),
+                inHours = inWorkHours(app), ringStaff = inWorkHours(app) || offHoursAlert(app) == "ring",
                 phoneKnown = !callerPhone.isNullOrBlank(),
             ),
             post = { loop.execute(it) }, background = { io.execute(it) }, clock = { System.currentTimeMillis() },
@@ -185,7 +185,7 @@ internal object LiveSecretary {
                     StaffAlarm.ring(app, on)
                 }
                 override fun endCall() { if (route.inCall) SecretaryOverlay.endCall(app) }
-                override fun nudge() { if (route.inCall) StaffAlarm.nudge(app) }
+                override fun nudge() { if (route.inCall && offHoursAlert(app) == "buzz") StaffAlarm.nudge(app) }
             },
         )
         engine = e
@@ -229,9 +229,9 @@ internal object LiveSecretary {
         return cfg.workHours.contains(now.dayOfWeek, now.toLocalTime())
     }
 
-    /** Dashboard «بیرون از ساعت کاری هم همکار صدا زده شود» (hub secretary.call_staff_off_hours, default off). */
-    private fun callStaffOffHours(app: Context): Boolean =
-        SecretaryAutoAnswer.config(AppPreferences(app).getSecretaryProfileCache())?.callStaffOffHours ?: false
+    /** Dashboard «اگر بیرون از ساعت کاری مشتری همکار خواست»: panel / buzz (default) / ring. */
+    private fun offHoursAlert(app: Context): String =
+        SecretaryAutoAnswer.config(AppPreferences(app).getSecretaryProfileCache())?.offHoursAlert ?: "buzz"
 
     private fun cleanupSoon() {
         ticker?.cancel(false)

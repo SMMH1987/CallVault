@@ -50,6 +50,8 @@ data class SecretaryConfig(
     val neverAnswer: Set<String> = emptySet(),
     /** Hand-over outside working hours still rings the phone for staff (hub call_staff_off_hours). */
     val callStaffOffHours: Boolean = false,
+    /** Outside working hours, how the phone gets attention: panel / buzz / ring (hub off_hours_staff_alert). */
+    val offHoursAlert: String = "buzz",
 ) {
     companion object {
         /** Reads the agent profile's flat keys (same keys as the editor fields). Missing keys keep defaults. */
@@ -78,6 +80,8 @@ data class SecretaryConfig(
                 workHours = d.copy(days = days, start = t("work_start", d.start), end = t("work_end", d.end)),
                 neverAnswer = never,
                 callStaffOffHours = b("call_staff_off_hours"),
+                offHoursAlert = get("off_hours_staff_alert")?.toString()?.takeIf { it in setOf("panel", "buzz", "ring") }
+                    ?: if (b("call_staff_off_hours")) "ring" else "buzz",
             )
         }
     }
