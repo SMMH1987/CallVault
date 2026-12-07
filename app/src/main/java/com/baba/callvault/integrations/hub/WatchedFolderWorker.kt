@@ -105,7 +105,7 @@ class WatchedFolderWorker(ctx: Context, params: WorkerParameters) : CoroutineWor
         return Result.success()
     }
 
-    private fun send(client: HubClient, cand: Candidate, entry: WatchedFolders.Entry): WatchedFolders.State {
+    private suspend fun send(client: HubClient, cand: Candidate, entry: WatchedFolders.Entry): WatchedFolders.State {
         val c = applicationContext
         val name = cand.file.name.orEmpty()
         val parsed = RecordingNameParser.parse(name) ?: return WatchedFolders.State.NO_DATE
@@ -124,9 +124,22 @@ class WatchedFolderWorker(ctx: Context, params: WorkerParameters) : CoroutineWor
             "wav" -> "audio/wav"
             else -> "application/octet-stream"
         }
+        // Offline text first, when the company makes text on the phone (hub transcription.engine).
+        val segments = if (HubStt.onDevice(c)) transcribeHere(cand.file.uri) else null
+        if (!HubStt.uploadAudio(c)) {
+            // "Text only": the audio never leaves the phone. No text yet (model not downloaded, or it
+            // failed) = try again on the next scan, so nothing is lost and nothing is sent half-done.
+            if (segments == null) return WatchedFolders.State.FAILED
+            client.putTranscript(callId, HubStt.body("callvault-offline", segments))
+            AppLogger.i(TAG, "Imported '$name' as text only (call $callId)")
+            return WatchedFolders.State.SENT
+        }
         val result = c.contentResolver.openInputStream(cand.file.uri)?.use {
             client.uploadRecording(callId, name, mime, 1, entry.sha256, entry.size, it, source = "import")
         } ?: return WatchedFolders.State.FAILED
+        if (segments != null && result == HubClient.UploadResult.Stored) {
+            client.putTranscript(callId, HubStt.body("callvault-offline", segments))
+        }
         return when (result) {
             HubClient.UploadResult.Stored -> WatchedFolders.State.SENT.also { AppLogger.i(TAG, "Imported '$name' (call $callId)") }
             is HubClient.UploadResult.Duplicate -> WatchedFolders.State.DUPLICATE
@@ -137,6 +150,22 @@ class WatchedFolderWorker(ctx: Context, params: WorkerParameters) : CoroutineWor
                 else WatchedFolders.State.FAILED.also { AppLogger.e(TAG, "'$name' refused: ${result.reason}") }
         }
     }
+
+    /**
+     * This file's text from the phone's own engine, or null when it cannot be made now (no model on
+     * the phone, a build without on-device AI, or a failure). A watched file is mono and not in the
+     * app's catalog, so it gets no speaker sides: every line is "unknown".
+     */
+    private suspend fun transcribeHere(uri: Uri): List<Triple<Pair<Long, Long>, String, String?>>? = runCatching {
+        val prefs = com.baba.callvault.data.AppPreferences(applicationContext)
+        val model = com.baba.callvault.transcription.model.TranscriptionModel.fromId(prefs.getTranscriptionModelId())
+            ?: com.baba.callvault.transcription.model.TranscriptionModel.DEFAULT
+        val path = com.baba.callvault.transcription.model.ModelRepository.pathFor(applicationContext, model)?.absolutePath
+            ?: return null.also { AppLogger.i(TAG, "Offline model ${model.id} not on the phone yet") }
+        com.baba.callvault.transcription.TranscriptionEngine.transcribe(
+            applicationContext, uri, path, prefs.getTranscriptionLanguage(),
+        ).map { Triple(it.startMs to it.endMs, it.text, null as String?) }.takeIf { segs -> segs.any { it.second.isNotBlank() } }
+    }.onFailure { AppLogger.w(TAG, "Offline text failed: ${it.message}") }.getOrNull()
 
     private fun more(): Result {
         WatchedFolders.scanNow(applicationContext, ExistingWorkPolicy.APPEND_OR_REPLACE)
