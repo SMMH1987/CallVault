@@ -50,7 +50,10 @@ class WatchedFolderWorker(ctx: Context, params: WorkerParameters) : CoroutineWor
         val now = began
 
         val candidates = WatchedFolders.folders(c).flatMap { f ->
-            val root = DocumentFile.fromTreeUri(c, Uri.parse(f.uri))
+            val parsedUri = Uri.parse(f.uri)
+            // file:// only from the emulator test (debug receiver); a user's folder is always a SAF tree.
+            val root = if (parsedUri.scheme == "file") DocumentFile.fromFile(java.io.File(parsedUri.path.orEmpty()))
+            else DocumentFile.fromTreeUri(c, parsedUri)
             if (root == null || !root.canRead()) {
                 AppLogger.w(TAG, "Folder no longer readable: ${f.uri}")
                 emptyList()

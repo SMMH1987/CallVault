@@ -61,7 +61,9 @@ object WatchedFolders {
 
     fun add(c: Context, uri: Uri, fromMs: Long = 0) {
         // Kept across restarts: without this, Android forgets the folder at the next reboot.
-        runCatching { c.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+        if (uri.scheme != "file") {
+            runCatching { c.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+        }
         save(c, folders(c).filter { it.uri != uri.toString() } + Folder(uri.toString(), fromMs))
         scanNow(c)
     }
