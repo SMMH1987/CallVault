@@ -78,6 +78,11 @@ internal class SonioxEars(
     @Volatile private var lastEndMs = -1L
     private val pendingAgent = ArrayList<String>()
     @Volatile private var configSent = false
+    /** Audio sent so far, and how much of it Soniox has processed (total_audio_proc_ms): the real backlog. */
+    @Volatile private var sentMs = 0L
+    @Volatile private var procMs = 0L
+
+    override fun behindMs(): Long = if (socket == null) 0 else (sentMs - procMs).coerceAtLeast(0)
 
     /**
      * The real speech-to-text lag for a word: now minus the moment the audio holding its end
@@ -126,9 +131,10 @@ internal class SonioxEars(
     private fun config() = JSONObject()
         .put("api_key", keys.sttKey)
         .put("model", keys.sttModel)
-        // μ-law (G.711): half the bytes of PCM-16, made for telephone speech; a listed Soniox raw format.
+        // μ-law (G.711) at 8 kHz = 8 KB/s, the telephone standard: a GSM call carries nothing above
+        // ~3.4 kHz, so 16 kHz only doubled the bytes (A56 7 Dec: 16 KB/s on a 9-12 KB/s uplink).
         .put("audio_format", "mulaw")
-        .put("sample_rate", capture.sampleRate)
+        .put("sample_rate", STT_RATE)
         .put("num_channels", 1)
         .put("language_hints", JSONArray(keys.languageHints))
         .put("enable_endpoint_detection", true)
@@ -161,10 +167,9 @@ internal class SonioxEars(
      * [MAX_QUEUED_MS] is dropped instead of queued: the secretary stays on the present moment.
      */
     private fun pump(ws: WebSocket) {
-        val buf = ByteArray(capture.sampleRate / 10 * 2)          // 100 ms of PCM-16
-        val law = ByteArray(buf.size / 2)
-        val bytesPerSec = capture.sampleRate                       // μ-law: 1 byte per sample
-        val maxQueued = bytesPerSec.toLong() * MAX_QUEUED_MS / 1000
+        val buf = ByteArray(capture.sampleRate / 10 * 2)          // 100 ms of PCM-16 at the capture rate
+        val step = (capture.sampleRate / STT_RATE).coerceAtLeast(1) // 16 kHz -> 8 kHz: 2
+        val law = ByteArray(buf.size / 2 / step + 1)
         var readSec = 0; var sentSec = 0; var dropped = 0
         var tick = android.os.SystemClock.elapsedRealtime()
         while (running.get()) {
@@ -172,21 +177,34 @@ internal class SonioxEars(
             if (n < 0) break
             if (n > 0) {
                 readSec += n
-                val m = n / 2
-                for (i in 0 until m) law[i] = Mulaw.encode(((buf[2 * i].toInt() and 0xFF) or (buf[2 * i + 1].toInt() shl 8)).toShort().toInt())
-                if (ws.queueSize() > maxQueued) dropped += m
+                val samples = n / 2
+                var m = 0
+                var i = 0
+                while (i + step <= samples) {
+                    // Average `step` samples: a simple low-pass before dropping to 8 kHz (no aliasing
+                    // of the little energy a call has above 4 kHz).
+                    var acc = 0
+                    for (k in 0 until step) acc += ((buf[2 * (i + k)].toInt() and 0xFF) or (buf[2 * (i + k) + 1].toInt() shl 8)).toShort().toInt()
+                    law[m++] = Mulaw.encode(acc / step)
+                    i += step
+                }
+                // The backlog is measured where it really is: audio Soniox has not processed yet. OkHttp's
+                // queueSize() stayed ~0 on the A56 while the kernel buffer held 10-50 s (7 Dec 20:43/20:44).
+                if (ws.queueSize() > STT_RATE.toLong() * MAX_QUEUED_MS / 1000 || behindMs() > MAX_BEHIND_MS) dropped += m
                 else {
                     ws.send(law.toByteString(0, m)); sentSec += m
                     sentSamples += m
+                    sentMs = sentSamples * 1000L / STT_RATE
+                    val now = android.os.SystemClock.elapsedRealtime()
                     synchronized(sentAt) {
-                        sentAt.addLast(longArrayOf(sentSamples * 1000L / capture.sampleRate, android.os.SystemClock.elapsedRealtime()))
-                        while (sentAt.size > 600) sentAt.removeFirst()   // ~60 s of 100 ms frames
+                        sentAt.addLast(longArrayOf(sentMs, now))
+                        while (sentAt.isNotEmpty() && now - sentAt.first()[1] > 90_000) sentAt.removeFirst()  // by time, not count
                     }
                 }
             }
             val now = android.os.SystemClock.elapsedRealtime()
             if (now - tick >= 1000) {
-                AppLogger.i("CV:SecTiming", "stt audio: read=${readSec}B sent=${sentSec}B queued=${ws.queueSize()}B dropped=${dropped}B/s")
+                AppLogger.i("CV:SecTiming", "stt audio: read=${readSec}B sent=${sentSec}B queued=${ws.queueSize()}B behind=${behindMs()}ms dropped=${dropped}B/s")
                 readSec = 0; sentSec = 0; dropped = 0; tick = now
             }
         }
@@ -194,6 +212,7 @@ internal class SonioxEars(
 
     internal fun handle(text: String) {
         val m = runCatching { JSONObject(text) }.getOrNull() ?: return
+        m.optLong("total_audio_proc_ms", -1).takeIf { it >= 0 }?.let { procMs = it }
         if (m.has("error_code")) {
             AppLogger.w("CV:SecTiming", "stt error ${m.optInt("error_code")}: ${m.optString("error_message")}")
             SecretaryTiming.error("stt ${m.optInt("error_code")}: ${m.optString("error_message")}")
@@ -244,6 +263,10 @@ internal class SonioxEars(
  */
 private const val SPARE_MAX_AGE_MS = 15_000L
 private const val MAX_QUEUED_MS = 2_000L
+/** Speech-to-text sample rate: 8 kHz, the telephone band (ITU-T G.711). */
+private const val STT_RATE = 8_000
+/** Past this much unprocessed audio, new audio is dropped so the secretary hears the present, not the past. */
+private const val MAX_BEHIND_MS = 3_000L
 
 /** ITU-T G.711 μ-law encoder (16-bit linear → 8-bit), the standard bias-and-segment form. */
 internal object Mulaw {

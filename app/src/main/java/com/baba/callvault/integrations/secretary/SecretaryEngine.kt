@@ -83,6 +83,11 @@ class SecretaryEngine(
     interface Ears {
         fun start()
         fun stop()
+        /**
+         * How far speech-to-text is behind the call, in ms (audio sent but not yet processed).
+         * While it is behind, a quiet stretch may be text still on its way, not a silent caller.
+         */
+        fun behindMs(): Long = 0
     }
 
     /** The people side of the phone: a ring that calls the staff over, and hanging up the call. */
@@ -275,7 +280,9 @@ class SecretaryEngine(
             return
         }
         if (state.phase != Phase.LISTENING) return
-        if (clock() - lastHeardAt < config.silenceMs) return
+        // A lagging speech-to-text is not a silent caller (A56 calls 7 Dec 20:43/20:44: text came 12 s+
+        // late on a slow uplink and the secretary asked again over the caller's answer).
+        if (clock() - lastHeardAt < config.silenceMs + ears.behindMs()) return
         lastHeardAt = clock()
         if (reprompts < config.maxReprompts) {
             reprompts++

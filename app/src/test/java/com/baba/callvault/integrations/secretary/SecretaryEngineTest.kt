@@ -31,6 +31,7 @@ class SecretaryEngineTest {
         var hungUp = 0
         var missed = 0
         var holding = false
+        var behind = 0L
 
         val engine = SecretaryEngine(
             brain = object : SecretaryEngine.Brain {
@@ -47,6 +48,7 @@ class SecretaryEngineTest {
             ears = object : SecretaryEngine.Ears {
                 override fun start() { earsOn = true }
                 override fun stop() { earsOn = false }
+                override fun behindMs() = behind
             },
             config = SecretaryEngine.Config(transferText = "وصل می‌کنم", repromptText = "می‌شنوید؟", silenceMs = 10_000),
             post = { it() }, background = { it() }, clock = { now }, onState = {},
@@ -181,6 +183,18 @@ class SecretaryEngineTest {
         r.engine.hangup()
         assertFalse(r.ringing)
         assertEquals(listOf<String?>("callback"), r.ended)
+    }
+
+    @Test fun `no re-prompt while speech-to-text is behind`() {
+        val r = Rig()
+        r.engine.start("سلام"); r.finishSpeaking()
+        r.behind = 15_000                     // slow uplink: the caller's words are still on their way
+        r.now = 12_000; r.engine.tick()
+        assertEquals(Phase.LISTENING, r.phase)
+        assertEquals(listOf("سلام"), r.said)
+        r.behind = 0
+        r.now = 26_000; r.engine.tick()        // caught up and still quiet: now it asks
+        assertEquals("می‌شنوید؟", r.said.last())
     }
 
     @Test fun `silence re-prompts once then ends`() {
