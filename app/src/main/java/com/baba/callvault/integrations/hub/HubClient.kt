@@ -118,6 +118,11 @@ internal class HubClient(baseUrl: String, private val token: String) {
         return known.keys().asSequence().associateWith { known.getString(it) }
     }
 
+    /** PUT /v1/calls/{id}/transcript: the phone's own offline text. Returns the hub's status (stored/exists). */
+    fun putTranscript(callId: String, body: JSONObject): String =
+        JSONObject(request("PUT", "/v1/calls/$callId/transcript", body.toString().toByteArray(Charsets.UTF_8),
+            "application/json")).optString("status")
+
     /** GET /v1/calls/{id}: transcript turns, structured summary, recording state. */
     fun callDetail(callId: String): JSONObject = JSONObject(request("GET", "/v1/calls/$callId"))
 
