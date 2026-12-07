@@ -438,6 +438,7 @@ class AppPreferences(context: Context) {
         SMS_GATEWAY_ENABLED("sms_gateway_enabled"),
         SECRETARY_AUDIO_ROUTE("secretary_audio_route"),
         SECRETARY_VOICE("secretary_voice"),
+        SECRETARY_LISTEN_SPEAKER("secretary_listen_speaker"),
         SECRETARY_PROFILE_CACHE("secretary_profile_cache"),
         SECRETARY_UNANSWERED_IN_A_ROW("secretary_unanswered_in_a_row"),
         
@@ -1515,6 +1516,9 @@ class AppPreferences(context: Context) {
     /** Live secretary: where it hears and speaks (AudioRoute key) and this phone's voice choice (empty = hub default). */
     fun getSecretaryAudioRoute() = getString(Key.SECRETARY_AUDIO_ROUTE, "speaker_test").orEmpty()
     fun setSecretaryAudioRoute(key: String) = setString(Key.SECRETARY_AUDIO_ROUTE, key)
+    /** In a carrier call, start with the loudspeaker playing the caller and the secretary (hub: listen_on_speaker). */
+    fun isSecretaryListenOnSpeaker() = getBoolean(Key.SECRETARY_LISTEN_SPEAKER, false)
+    fun setSecretaryListenOnSpeaker(on: Boolean) = setBoolean(Key.SECRETARY_LISTEN_SPEAKER, on)
     fun getSecretaryVoice() = getString(Key.SECRETARY_VOICE, "").orEmpty()
     fun setSecretaryVoice(voice: String) = setString(Key.SECRETARY_VOICE, voice)
 

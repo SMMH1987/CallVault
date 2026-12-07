@@ -9,8 +9,12 @@
 package com.baba.callvault.integrations.secretary
 
 import android.content.Context
+import android.media.AudioManager
 import com.baba.callvault.data.AppPreferences
 import com.baba.callvault.integrations.hub.HubClient
+import com.baba.callvault.server.RecorderConnection
+import com.baba.callvault.utils.AppLogger
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.ScheduledFuture
 import java.util.concurrent.TimeUnit
@@ -30,6 +34,8 @@ internal object LiveSecretary {
         val route: AudioRoute = AudioRoute.SPEAKER_TEST,
         val state: SecretaryEngine.State = SecretaryEngine.State(),
         val error: String? = null,
+        /** In a carrier call: the phone's loudspeaker plays the caller and the secretary (monitor). */
+        val speaker: Boolean = false,
     )
 
     private val _ui = MutableStateFlow(Ui())
@@ -40,6 +46,12 @@ internal object LiveSecretary {
     private var engine: SecretaryEngine? = null
     private var ticker: ScheduledFuture<*>? = null
     private var playback: AudioPlayback? = null
+    private var appContext: Context? = null
+    /** Opened by the phone going off-hook after an auto-answer; the audio waits for it. */
+    @Volatile private var lineUp: CountDownLatch? = null
+    @Volatile private var aborted = false
+    /** The microphone mute state we found, restored when the secretary lets go of the call. */
+    private var micWasMuted: Boolean? = null
 
     fun hubClient(context: Context): SecretaryHubClient? {
         val prefs = AppPreferences(context)
@@ -49,13 +61,25 @@ internal object LiveSecretary {
         return SecretaryHubClient(url, key)
     }
 
-    fun start(context: Context, route: AudioRoute, voice: String?, phone: String? = null) {
+    /**
+     * Starts a conversation. For an auto-answered call pass [answer]: it is called only once the hub
+     * session is ready and the in-call audio host is reachable, so a phone that cannot run the
+     * secretary keeps ringing for a person instead of picking up into silence (A56 test, 7 Dec 2026).
+     * The audio then waits for [onLineUp].
+     */
+    fun start(context: Context, route: AudioRoute, voice: String?, phone: String? = null, answer: (() -> Unit)? = null) {
         if (_ui.value.running || _ui.value.starting) return
         val app = context.applicationContext
-        _ui.value = Ui(starting = true, route = route)
+        appContext = app
+        aborted = false
+        lineUp = if (answer != null) CountDownLatch(1) else null
+        _ui.value = Ui(starting = true, route = route, speaker = route.inCall && AppPreferences(app).isSecretaryListenOnSpeaker())
         io.execute {
             val hub = hubClient(app)
             if (hub == null) { fail("اپ به هستهٔ همدبیر وصل نیست (نشانی و توکن دستگاه)"); return@execute }
+            if (route == AudioRoute.IN_CALL_DIRECT && !RecorderConnection.isConnected) {
+                fail("سرویس ضبط پوسته (shell) وصل نیست؛ منشی بدون آن صدای تماس را نمی‌شنود"); return@execute
+            }
             val session = try {
                 hub.start("live-" + System.currentTimeMillis(), phone, voice)
             } catch (e: SecretaryHubClient.HubError) {
@@ -69,13 +93,38 @@ internal object LiveSecretary {
             }
             val keys = session.speech
             if (keys == null) { fail("روی هسته کلید Soniox تنظیم نشده؛ منشی صوتی بدون آن کار نمی‌کند"); return@execute }
+            if (answer != null) {
+                if (aborted) { fail("تماس پیش از پاسخ قطع شد"); return@execute }
+                answer()
+                if (lineUp?.await(8, TimeUnit.SECONDS) != true || aborted) {
+                    fail("خط وصل نشد"); return@execute
+                }
+            }
             loop.execute { wire(app, hub, session, keys, route) }
         }
+    }
+
+    /** The phone went off-hook after our auto-answer. */
+    fun onLineUp() { lineUp?.countDown() }
+
+    /** The call ended (either side), possibly before the secretary even started. */
+    fun onCallEnded() {
+        aborted = true
+        lineUp?.countDown()
+        if (_ui.value.running) hangup()
     }
 
     private fun wire(app: Context, hub: SecretaryHubClient, session: SecretaryHubClient.Session,
                      keys: SecretaryHubClient.SpeechKeys, route: AudioRoute) {
         val out = AudioPlayback(app, route).also { playback = it }
+        if (route.inCall) {
+            // The secretary owns the call now: the phone's own microphone must not carry the room
+            // (and the staff's voice) to the caller until someone presses «من ادامه می‌دهم».
+            // Same as Samsung's Bixby text call: "The caller will only hear an automated voice."
+            muteMic(app, true)
+            out.monitor = _ui.value.speaker
+            SecretaryCallControls.show(app, _ui.value.speaker)
+        }
         lateinit var e: SecretaryEngine
         val ears = SonioxEars(keys, AudioCapture(route),
             onPartial = { t -> loop.execute { e.onPartial(t) } },
@@ -98,8 +147,21 @@ internal object LiveSecretary {
         ticker = loop.scheduleWithFixedDelay({ e.tick(); if (e.current.phase.finished) cleanupSoon() }, 1, 1, TimeUnit.SECONDS)
     }
 
-    /** «من ادامه می‌دهم» */
-    fun takeover() = loop.execute { engine?.takeover() }
+    /** «من ادامه می‌دهم»: the secretary says the hand-over sentence, then the microphone opens. */
+    fun takeover() = loop.execute {
+        engine?.takeover()
+        // Free the microphone right after the hand-over sentence, not after the 4 s cleanup.
+        loop.schedule(Runnable { appContext?.let { muteMic(it, false) } }, 2500, TimeUnit.MILLISECONDS)
+    }
+
+    /** Loudspeaker on or off during a carrier call: hear the caller and the secretary in the room. */
+    fun setSpeaker(on: Boolean) = loop.execute {
+        val app = appContext ?: return@execute
+        _ui.value = _ui.value.copy(speaker = on)
+        playback?.monitor = on
+        playback?.speakerphone(on)
+        SecretaryCallControls.show(app, on)
+    }
 
     fun hangup() = loop.execute { engine?.hangup(); cleanupSoon() }
 
@@ -107,10 +169,34 @@ internal object LiveSecretary {
         ticker?.cancel(false)
         ticker = null
         // Let the last sentence (transfer / goodbye) finish before the speaker is released.
-        loop.schedule({ playback?.close(); playback = null; engine = null }, 4, TimeUnit.SECONDS)
+        loop.schedule(Runnable {
+            playback?.close(); playback = null; engine = null
+            appContext?.let { muteMic(it, false); SecretaryCallControls.hide(it) }
+        }, 4, TimeUnit.SECONDS)
     }
 
     private fun fail(msg: String) {
+        AppLogger.w("CV:LiveSecretary", msg)
         _ui.value = _ui.value.copy(starting = false, running = false, error = msg)
+    }
+
+    /**
+     * Mutes the phone's microphone for the call. AudioManager.setMicrophoneMute needs only
+     * MODIFY_AUDIO_SETTINGS; Telecom itself mutes a carrier call through the same call. The state we
+     * found is restored, so a call the user had muted stays muted.
+     */
+    @Synchronized
+    private fun muteMic(app: Context, on: Boolean) {
+        val am = app.getSystemService(AudioManager::class.java) ?: return
+        runCatching {
+            if (on) {
+                if (micWasMuted == null) micWasMuted = am.isMicrophoneMute
+                am.isMicrophoneMute = true
+            } else {
+                val was = micWasMuted ?: return
+                micWasMuted = null
+                am.isMicrophoneMute = was
+            }
+        }.onFailure { AppLogger.w("CV:LiveSecretary", "microphone mute $on: ${it.message}") }
     }
 }

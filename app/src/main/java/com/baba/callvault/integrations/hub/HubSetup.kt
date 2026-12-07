@@ -109,6 +109,7 @@ object HubSetup {
         s.optJSONObject("secretary")?.let { sec ->
             prefs.setSecretaryProfileCache(sec.toString())
             sec.optString("audio_route").takeIf { it.startsWith("in_call") }?.let(prefs::setSecretaryAudioRoute)
+            if (sec.has("listen_on_speaker")) prefs.setSecretaryListenOnSpeaker(sec.optBoolean("listen_on_speaker"))
         }
         AppLogger.i(TAG, "Company phone setup applied")
     }

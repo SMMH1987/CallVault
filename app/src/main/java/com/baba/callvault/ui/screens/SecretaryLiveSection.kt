@@ -172,6 +172,10 @@ private fun LiveConversation(ui: LiveSecretary.Ui) {
                 colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.tertiary)) {
                 Text(stringResource(R.string.secl_takeover), fontSize = 20.sp, fontWeight = FontWeight.Bold)
             }
+            // In a real call: the microphone stays muted; this only lets the room hear both sides.
+            if (ui.route.inCall) OutlinedButton(onClick = { LiveSecretary.setSpeaker(!ui.speaker) }, modifier = Modifier.fillMaxWidth()) {
+                Text(stringResource(if (ui.speaker) R.string.secl_speaker_off else R.string.secl_speaker_on))
+            }
         }
         OutlinedButton(onClick = { LiveSecretary.hangup() }, modifier = Modifier.fillMaxWidth()) {
             Text(stringResource(R.string.secl_end))

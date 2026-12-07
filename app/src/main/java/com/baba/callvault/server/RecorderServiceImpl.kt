@@ -333,6 +333,22 @@ open class RecorderServiceImpl(private val apkPath: String) : IRecorderService.S
 
     override fun hostApkPath(): String = apkPath
 
+    // ---- Live secretary in a carrier call (see SecretaryCallAudio) -------------------------------
+
+    private val secretaryAudio = SecretaryCallAudio()
+
+    override fun openSecretaryCapture(sampleRate: Int): ParcelFileDescriptor? =
+        runCatching { secretaryAudio.openCapture(sampleRate) }
+            .onFailure { AppLogger.w(TAG, "openSecretaryCapture failed: ${it.message}") }.getOrNull()
+
+    override fun openSecretaryPlayback(sampleRate: Int): ParcelFileDescriptor? =
+        runCatching { secretaryAudio.openPlayback(sampleRate) }
+            .onFailure { AppLogger.w(TAG, "openSecretaryPlayback failed: ${it.message}") }.getOrNull()
+
+    override fun flushSecretaryPlayback() = secretaryAudio.flush()
+
+    override fun closeSecretaryAudio() = secretaryAudio.close()
+
     override fun setDiagnosticsEnabled(enabled: Boolean) {
         AppLogger.setRingEnabled(enabled)
         // Logged after enabling so the very first line in the ring says when collection began — which is
