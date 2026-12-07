@@ -138,7 +138,7 @@ val onDeviceAi = providers.gradleProperty("onDeviceAi").map { it.toBoolean() }.o
 val isolateTestApp = providers.gradleProperty("isolateTestApp").isPresent
 
 /** Display name of the app (rename here only; icons live in res/mipmap-*). */
-val productName = "CallVault"
+val productName = "Hamdabir"
 
 android {
     namespace = "com.baba.callvault"
