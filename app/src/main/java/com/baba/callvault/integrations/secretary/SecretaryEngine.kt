@@ -62,6 +62,8 @@ class SecretaryEngine(
     interface Brain {
         fun turn(text: String): Reply
         fun takeover()
+        /** Nobody answered the staff call: the hub re-opens the session for the message ([say] is what the phone said). */
+        fun staffMissed(say: String) {}
         fun end(outcome: String?, talkSeconds: Int)
     }
 
@@ -301,7 +303,10 @@ class SecretaryEngine(
         when {
             !mouthOk -> { ears.stop(); update(state.copy(phase = Phase.ENDED)); finish("callback"); staff.endCall() }
             !earsOk -> { nextAction = "end"; finishAfterSpeaking = "callback"; speak(config.sorryText, Phase.SPEAKING) }
-            else -> { nextAction = "continue"; speak(config.noStaffText, Phase.SPEAKING) }
+            else -> {
+                background { runCatching { brain.staffMissed(config.noStaffText) } }
+                nextAction = "continue"; speak(config.noStaffText, Phase.SPEAKING)
+            }
         }
     }
 

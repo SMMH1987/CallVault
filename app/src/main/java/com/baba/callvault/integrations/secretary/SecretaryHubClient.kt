@@ -45,6 +45,10 @@ internal class SecretaryHubClient(baseUrl: String, private val token: String) {
         return SecretaryEngine.Reply(j.optString("say"), j.optString("action", "transfer"), j.optBoolean("order_complete"))
     }
 
+    fun staffMissed(sessionId: String, say: String) {
+        request("POST", "/v1/secretary/sessions/$sessionId/staff-missed", JSONObject().put("say", say).toString())
+    }
+
     fun takeover(sessionId: String) {
         request("POST", "/v1/secretary/sessions/$sessionId/takeover", "{}")
     }

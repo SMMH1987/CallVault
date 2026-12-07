@@ -29,11 +29,13 @@ class SecretaryEngineTest {
         val asked = mutableListOf<String>()
         var ringing = false
         var hungUp = 0
+        var missed = 0
 
         val engine = SecretaryEngine(
             brain = object : SecretaryEngine.Brain {
                 override fun turn(text: String): Reply { asked += text; return queue.removeAt(0) ?: error("hub down") }
                 override fun takeover() { takeovers++ }
+                override fun staffMissed(say: String) { missed++ }
                 override fun end(outcome: String?, talkSeconds: Int) { ended += outcome }
             },
             mouth = object : SecretaryEngine.Mouth {
@@ -132,6 +134,7 @@ class SecretaryEngineTest {
         r.now = 20_000; r.engine.tick()
         assertFalse(r.ringing)
         assertEquals(c.noStaffText, r.said.last())
+        assertEquals(1, r.missed)                                // the hub re-opens the session for the message
         r.finishSpeaking()                                       // then the queued sentence goes to the hub
         assertEquals("من منتظرم", r.asked.last())
         r.finishSpeaking()                                       // hub wants to transfer again: no second hand-over

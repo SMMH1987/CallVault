@@ -152,6 +152,10 @@ internal object LiveSecretary {
                 }
             }
             override fun takeover() = hub.takeover(session.id)
+            override fun staffMissed(say: String) {
+                SecretaryTiming.handover("nobody answered the staff call: secretary takes a message")
+                hub.staffMissed(session.id, say)
+            }
             override fun end(outcome: String?, talkSeconds: Int) =
                 hub.end(session.id, outcome, talkSeconds, SecretaryTiming.snapshot())
         }
