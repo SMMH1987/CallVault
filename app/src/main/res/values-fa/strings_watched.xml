@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="watched_title">ضبط‌های گذشته از پوشه‌های دیگر</string>
+    <string name="watched_help">پوشه‌ای را انتخاب کنید که از قبل ضبط تماس دارد، مثل پوشهٔ ضبط تماس خود گوشی سامسونگ. گوشی طبق برنامهٔ شرکت آن را می‌گردد، زمان و شمارهٔ هر تماس را از نام فایل و سیاههٔ تماس درمی‌آورد و به همدبیر می‌فرستد. فایلی که محتوایش (چکیدهٔ SHA-256) در شرکت هست، حتی با نام دیگر یا از گوشی دیگر، دوباره فرستاده و تبدیل به متن نمی‌شود. فایل‌ها فقط خوانده می‌شوند و هرگز جابه‌جا یا پاک نمی‌شوند.</string>
+    <string name="watched_folder_tap">برای انتخاب «از چه تاریخی» یا حذف، لمس کنید</string>
+    <string name="watched_add">افزودن پوشه</string>
+    <string name="watched_add_hint">مثلاً Recordings › Call (سامسونگ)</string>
+    <string name="watched_network">ارسال با</string>
+    <string name="watched_network_any">هر اینترنتی (Wi‑Fi یا همراه)</string>
+    <string name="watched_network_wifi">فقط Wi‑Fi</string>
+    <string name="watched_network_wifi_charging">فقط Wi‑Fi و هنگام شارژ</string>
+    <string name="watched_hours">گشتن پوشه‌ها</string>
+    <string name="watched_hours_value">هر %1$d ساعت</string>
+    <string name="watched_scan_now">همین حالا بگرد</string>
+    <string name="watched_counts">فرستاده %1$d · از قبل بود %2$d · ناموفق %3$d</string>
+    <string name="watched_from_title">ارسال ضبط‌ها از</string>
+    <string name="watched_from_all">همهٔ فایل‌ها</string>
+    <string name="watched_from_days">%1$d روز گذشته</string>
+    <string name="watched_remove">حذف پوشه</string>
+</resources>

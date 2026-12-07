@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Watched folders of past recordings (Hamdabir fork). English and Persian only, like
+     strings_avanegar.xml: other locales fall back to English on purpose. -->
+<resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="MissingTranslation">
+    <string name="watched_title">Past recordings from other folders</string>
+    <string name="watched_help">Pick a folder that already holds call recordings, such as the Samsung phone app\'s own call recordings. The phone looks through it on the company\'s schedule, reads each call\'s time and number from the file name and the call log, and sends it to Hamdabir. A file whose content the company already has (same SHA-256 fingerprint) is never sent or transcribed again, even renamed or from another phone. Files are only read, never moved or deleted.</string>
+    <string name="watched_folder_tap">Tap to choose from which date, or to remove</string>
+    <string name="watched_add">Add a folder</string>
+    <string name="watched_add_hint">e.g. Recordings › Call (Samsung)</string>
+    <string name="watched_network">Send over</string>
+    <string name="watched_network_any">Any internet (Wi‑Fi or mobile data)</string>
+    <string name="watched_network_wifi">Wi‑Fi only</string>
+    <string name="watched_network_wifi_charging">Wi‑Fi only, while charging</string>
+    <string name="watched_hours">Look through the folders</string>
+    <string name="watched_hours_value">Every %1$d h</string>
+    <string name="watched_scan_now">Look now</string>
+    <string name="watched_counts">Sent %1$d · already there %2$d · failed %3$d</string>
+    <string name="watched_from_title">Send recordings from</string>
+    <string name="watched_from_all">All files</string>
+    <string name="watched_from_days">The last %1$d days</string>
+    <string name="watched_remove">Remove folder</string>
+</resources>

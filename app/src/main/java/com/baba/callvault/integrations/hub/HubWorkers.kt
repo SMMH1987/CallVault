@@ -247,6 +247,10 @@ class HubUploadWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(
                 client.uploadRecording(callId, name, mime, channels, sha, size, it)
             } ?: return Result.failure()
             when (result) {
+                is HubClient.UploadResult.Duplicate, HubClient.UploadResult.ExistsOther -> {
+                    AppLogger.i(TAG, "'$name' already on the hub ($result)")
+                    Result.success()
+                }
                 HubClient.UploadResult.Stored -> {
                     AppLogger.i(TAG, "Sent '$name' to the hub (call $callId, channels=$channels)")
                     applicationContext.getSharedPreferences(IDS, Context.MODE_PRIVATE).edit { putString(name, callId) }

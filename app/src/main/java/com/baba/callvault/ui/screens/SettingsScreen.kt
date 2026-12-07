@@ -579,6 +579,12 @@ fun SettingsContent(
                     onToggle = { onToggleSection(SECTION_AVANEGAR) },
                 )
             }
+            if (tab == TAB_CONNECTION && FeatureFlags.isEnabled(AppModule.HUB_SYNC)) item {
+                WatchedFoldersSection(
+                    expanded = openSection == SECTION_WATCHED,
+                    onToggle = { onToggleSection(SECTION_WATCHED) },
+                )
+            }
             if (tab == TAB_SECRETARY && FeatureFlags.isEnabled(AppModule.SECRETARY)) item {
                 AgentSettingsSection(
                     preferences = preferences,
@@ -827,6 +833,7 @@ private fun ThisPhoneCard(preferences: AppPreferences, updateTrigger: Int) {
 private const val SECTION_RECORDING = "recording"
 private const val SECTION_STORAGE = "storage"
 private const val SECTION_AVANEGAR = "avanegar"
+private const val SECTION_WATCHED = "watched_folders"
 private const val SECTION_AGENT = "agent"
 private const val SECTION_SMS = "sms"
 private const val SECTION_SECRETARY_LIVE = "secretary_live"
