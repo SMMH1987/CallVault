@@ -35,10 +35,10 @@
     <!-- Disclaimer Screen -->
     <string name="disclaimer_title">Welcome to Hamdabir</string>
     <string name="disclaimer_introduction">Please read the disclaimer below carefully before continuing.</string>
-    <string name="disclaimer_body" translatable="false">
+    <string name="disclaimer_body">
         By using this application, you confirm that you have read this disclaimer and acknowledge that this software is licensed under the GNU General Public License v3.0 with additional clauses under Section 7.\n\n
 
-        Copyright © 2026 The Hamdabir Authors\n\n
+        Copyright © 2026 The CallVault Authors (Hamdabir is based on CallVault)\n\n
 
         This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.\n\n
 
