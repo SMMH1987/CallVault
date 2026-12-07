@@ -129,7 +129,11 @@ internal object LiveSecretary {
             // (and the staff's voice) to the caller until someone presses «من ادامه می‌دهم».
             // Same as Samsung's Bixby text call: "The caller will only hear an automated voice."
             muteMic(app, true)
-            out.monitor = _ui.value.speaker
+            // Both sides always reach this phone: the caller through the call itself, the secretary
+            // through a local copy. Earpiece by default (only the person holding it hears);
+            // loudspeaker when chosen, and the last choice is kept for the next call.
+            out.monitor = true
+            out.loud = _ui.value.speaker
             SecretaryCallControls.show(app, _ui.value.speaker)
             SecretaryOverlay.show(app)
         }
@@ -176,7 +180,8 @@ internal object LiveSecretary {
     fun setSpeaker(on: Boolean) = loop.execute {
         val app = appContext ?: return@execute
         _ui.value = _ui.value.copy(speaker = on)
-        playback?.monitor = on
+        AppPreferences(app).setSecretaryListenOnSpeaker(on)   // remembered for the next call
+        playback?.loud = on
         playback?.speakerphone(on)
         SecretaryCallControls.show(app, on)
     }

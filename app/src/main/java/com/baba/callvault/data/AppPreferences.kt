@@ -439,6 +439,7 @@ class AppPreferences(context: Context) {
         SECRETARY_AUDIO_ROUTE("secretary_audio_route"),
         SECRETARY_VOICE("secretary_voice"),
         SECRETARY_LISTEN_SPEAKER("secretary_listen_speaker"),
+        SECRETARY_LISTEN_HUB_LAST("secretary_listen_hub_last"),
         SECRETARY_PROFILE_CACHE("secretary_profile_cache"),
         SECRETARY_UNANSWERED_IN_A_ROW("secretary_unanswered_in_a_row"),
         
@@ -1519,6 +1520,9 @@ class AppPreferences(context: Context) {
     /** In a carrier call, start with the loudspeaker playing the caller and the secretary (hub: listen_on_speaker). */
     fun isSecretaryListenOnSpeaker() = getBoolean(Key.SECRETARY_LISTEN_SPEAKER, false)
     fun setSecretaryListenOnSpeaker(on: Boolean) = setBoolean(Key.SECRETARY_LISTEN_SPEAKER, on)
+    /** The hub's listen_on_speaker as last applied ("" = never), so only a change on the dashboard overrides the phone. */
+    fun getSecretaryListenHubLast() = getString(Key.SECRETARY_LISTEN_HUB_LAST, "").orEmpty()
+    fun setSecretaryListenHubLast(v: String) = setString(Key.SECRETARY_LISTEN_HUB_LAST, v)
     fun getSecretaryVoice() = getString(Key.SECRETARY_VOICE, "").orEmpty()
     fun setSecretaryVoice(voice: String) = setString(Key.SECRETARY_VOICE, voice)
 

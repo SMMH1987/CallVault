@@ -118,6 +118,8 @@ internal open class AudioPlayback(private val context: Context, private val rout
      * this local copy cannot leak back to the caller.
      */
     @Volatile var monitor = false
+    /** Loudspeaker (the room hears) instead of the earpiece (only whoever holds the phone). */
+    @Volatile var loud = false
     private var monitorTrack: AudioTrack? = null
     private var speakerOn = false
     private val audio = context.getSystemService(AudioManager::class.java)
@@ -131,7 +133,7 @@ internal open class AudioPlayback(private val context: Context, private val rout
             }
             if (hostOut != null) {
                 framesWritten = 0; hostPlayedBy = 0
-                if (monitor) speakerphone(true)
+                if (loud) speakerphone(true)
                 return
             }
         }

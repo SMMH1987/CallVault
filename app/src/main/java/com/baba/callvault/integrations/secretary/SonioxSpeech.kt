@@ -18,6 +18,7 @@ import okhttp3.WebSocketListener
 import okio.ByteString
 import okio.ByteString.Companion.toByteString
 import org.json.JSONArray
+import com.baba.callvault.utils.AppLogger
 import org.json.JSONObject
 
 /** One OkHttp client for both Soniox sockets; the key goes in the same sub-protocol header browsers use. */
@@ -93,7 +94,8 @@ internal class SonioxEars(
     private fun config() = JSONObject()
         .put("api_key", keys.sttKey)
         .put("model", keys.sttModel)
-        .put("audio_format", "pcm_s16le")
+        // μ-law (G.711): half the bytes of PCM-16, made for telephone speech; a listed Soniox raw format.
+        .put("audio_format", "mulaw")
         .put("sample_rate", capture.sampleRate)
         .put("num_channels", 1)
         .put("language_hints", JSONArray(keys.languageHints))
@@ -113,12 +115,37 @@ internal class SonioxEars(
         runCatching { ws.send(JSONObject().put("type", "agent_text").put("text", text).put("end_of_segment", true).toString()) }
     }
 
+    /**
+     * Sends the caller's audio as it comes, and never lets it fall behind.
+     *
+     * A56 call 7 Dec 17:35: the text arrived 16 s, then 35 s after the caller spoke, growing through
+     * the call; the language model took only 1.4 s. Raw PCM is 32 KB/s and OkHttp queues whatever the
+     * network cannot carry yet, so a slow uplink turns into an ever-growing delay. Now: μ-law
+     * (16 KB/s), one log line a second (read / sent / queued, tag CV:SecTiming), and audio older than
+     * [MAX_QUEUED_MS] is dropped instead of queued: the secretary stays on the present moment.
+     */
     private fun pump(ws: WebSocket) {
-        val buf = ByteArray(capture.sampleRate / 10 * 2)          // 100 ms frames
+        val buf = ByteArray(capture.sampleRate / 10 * 2)          // 100 ms of PCM-16
+        val law = ByteArray(buf.size / 2)
+        val bytesPerSec = capture.sampleRate                       // μ-law: 1 byte per sample
+        val maxQueued = bytesPerSec.toLong() * MAX_QUEUED_MS / 1000
+        var readSec = 0; var sentSec = 0; var dropped = 0
+        var tick = android.os.SystemClock.elapsedRealtime()
         while (running.get()) {
             val n = capture.read(buf)
             if (n < 0) break
-            if (n > 0) ws.send(buf.toByteString(0, n))
+            if (n > 0) {
+                readSec += n
+                val m = n / 2
+                for (i in 0 until m) law[i] = Mulaw.encode(((buf[2 * i].toInt() and 0xFF) or (buf[2 * i + 1].toInt() shl 8)).toShort().toInt())
+                if (ws.queueSize() > maxQueued) dropped += m
+                else { ws.send(law.toByteString(0, m)); sentSec += m }
+            }
+            val now = android.os.SystemClock.elapsedRealtime()
+            if (now - tick >= 1000) {
+                AppLogger.i("CV:SecTiming", "stt audio: read=${readSec}B sent=${sentSec}B queued=${ws.queueSize()}B dropped=${dropped}B/s")
+                readSec = 0; sentSec = 0; dropped = 0; tick = now
+            }
         }
     }
 
@@ -160,6 +187,23 @@ internal class SonioxEars(
  * audio arrives as base64 PCM chunks and goes straight to [playback].
  */
 private const val SPARE_MAX_AGE_MS = 15_000L
+private const val MAX_QUEUED_MS = 2_000L
+
+/** ITU-T G.711 μ-law encoder (16-bit linear → 8-bit), the standard bias-and-segment form. */
+internal object Mulaw {
+    fun encode(sample: Int): Byte {
+        var s = sample
+        val sign = if (s < 0) 0x80 else 0
+        if (s < 0) s = -s
+        if (s > 32635) s = 32635
+        s += 0x84
+        var exp = 7
+        var mask = 0x4000
+        while (exp > 0 && (s and mask) == 0) { exp--; mask = mask shr 1 }
+        val mant = (s shr (exp + 3)) and 0x0F
+        return (sign or (exp shl 4) or mant).inv().toByte()
+    }
+}
 
 internal class SonioxMouth(
     private val keys: SecretaryHubClient.SpeechKeys,

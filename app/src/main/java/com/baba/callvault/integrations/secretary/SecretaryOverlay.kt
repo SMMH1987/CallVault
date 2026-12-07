@@ -121,7 +121,7 @@ internal object SecretaryOverlay {
                 }
                 captions.text = text.ifBlank { if (ui.starting) "در حال آماده شدن…" else "" }
                 scroll.post { scroll.fullScroll(View.FOCUS_DOWN) }
-                speaker.text = if (ui.speaker) "بلندگو خاموش" else "بلندگو روشن"
+                speaker.text = if (ui.speaker) "پخش روی گوشی" else "پخش روی بلندگو"
                 (ui.error ?: s.error)?.let { mic.text = it }
                 if (s.phase.finished) {
                     takeover.isEnabled = false

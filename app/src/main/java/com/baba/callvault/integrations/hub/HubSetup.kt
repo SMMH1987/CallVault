@@ -109,7 +109,15 @@ object HubSetup {
         s.optJSONObject("secretary")?.let { sec ->
             prefs.setSecretaryProfileCache(sec.toString())
             sec.optString("audio_route").takeIf { it.startsWith("in_call") }?.let(prefs::setSecretaryAudioRoute)
-            if (sec.has("listen_on_speaker")) prefs.setSecretaryListenOnSpeaker(sec.optBoolean("listen_on_speaker"))
+            // The dashboard value is the company DEFAULT: applied when the manager changes it, not on
+            // every sync, so the user's last choice on the phone is remembered (Siax, 7 Dec 2026).
+            if (sec.has("listen_on_speaker")) {
+                val hub = sec.optBoolean("listen_on_speaker")
+                if (prefs.getSecretaryListenHubLast() != hub.toString()) {
+                    prefs.setSecretaryListenOnSpeaker(hub)
+                    prefs.setSecretaryListenHubLast(hub.toString())
+                }
+            }
         }
         AppLogger.i(TAG, "Company phone setup applied")
     }

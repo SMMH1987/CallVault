@@ -60,7 +60,7 @@ class SecretaryCallControls : BroadcastReceiver() {
                 .setPriority(NotificationCompat.PRIORITY_HIGH)
                 .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
                 .addAction(0, "من ادامه می‌دهم", pending(context, 1, Intent(ACTION_TAKEOVER)))
-                .addAction(0, if (speaker) "بلندگو خاموش" else "بلندگو روشن",
+                .addAction(0, if (speaker) "پخش روی گوشی" else "پخش روی بلندگو",
                     pending(context, 2, Intent(ACTION_SPEAKER).putExtra(EXTRA_ON, !speaker)))
                 .build()
             runCatching { NotificationManagerCompat.from(context).notify(ID, n) }   // no POST_NOTIFICATIONS: no controls
