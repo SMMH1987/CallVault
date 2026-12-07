@@ -3319,14 +3319,8 @@ internal fun NavigationRow(
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis
             )
-            if (supporting != null) {
-                Text(
-                    text = supporting,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
         }
+        if (supporting != null) RowHelpButton(label, supporting)
         if (showChevron) {
             Spacer(Modifier.width(8.dp))
             Icon(
@@ -3336,6 +3330,23 @@ internal fun NavigationRow(
                 modifier = Modifier.size(14.dp)
             )
         }
+    }
+}
+
+/** «؟» beside a row: its full explanation opens in a popup, so the menu shows titles only. */
+@Composable
+internal fun RowHelpButton(title: String, help: String) {
+    var open by remember { mutableStateOf(false) }
+    if (open) {
+        AlertDialog(
+            onDismissRequest = { open = false },
+            title = { Text(title) },
+            text = { Text(help, modifier = Modifier.verticalScroll(rememberScrollState())) },
+            confirmButton = { TextButton(onClick = { open = false }) { Text(stringResource(R.string.settings_help_ok)) } }
+        )
+    }
+    IconButton(onClick = { open = true }, modifier = Modifier.size(32.dp)) {
+        Text("؟", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
     }
 }
 
@@ -3384,11 +3395,9 @@ internal fun SettingsToggleRow(
                     style = MaterialTheme.typography.titleMedium,
                     color = MaterialTheme.colorScheme.onSurface.copy(alpha = contentAlpha)
                 )
-                if (!descriptionBelow) {
-                    Spacer(Modifier.height(2.dp))
-                    descriptionText()
-                }
             }
+            // Siax, 7 Dec 2026: explanations under titles clutter the menu; they open from «؟» instead.
+            if (!descriptionBelow && description != null) RowHelpButton(label, description)
             Spacer(Modifier.width(12.dp))
             Switch(checked = checked, onCheckedChange = onCheckedChange, enabled = enabled)
         }
