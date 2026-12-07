@@ -480,6 +480,7 @@ dependencies {
     // In-app QR scan for hub pairing. Google's code scanner runs in Play services, so the app needs
     // NO camera permission; the scan UI is downloaded once by Play services (see the manifest).
     implementation("com.google.android.gms:play-services-code-scanner:16.1.0")
+    implementation("com.google.android.gms:play-services-base:18.5.0") // ModuleInstall: fetch the scanner early
 
     // WorkManager: reliable background task execution for post-call Drive copy.
     implementation("androidx.work:work-runtime-ktx:2.10.0")

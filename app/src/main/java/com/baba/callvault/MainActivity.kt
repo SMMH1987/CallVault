@@ -95,8 +95,23 @@ class MainActivity : AppCompatActivity() {
      */
     private var openTranscript by mutableStateOf<String?>(null)
 
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // First launch after install: the app language (Persian) is set in Application.onCreate, but
+        // this first screen was already built with the phone's language (A56, 7 Dec 2026). Rebuild it
+        // once so it opens in the chosen language. Guarded so it can never loop.
+        if (android.os.Build.VERSION.SDK_INT >= 33 && !localeRecreated) {
+            val want = getSystemService(android.app.LocaleManager::class.java).applicationLocales
+            if (!want.isEmpty && resources.configuration.locales[0].language != want[0].language) {
+                localeRecreated = true
+                recreate()
+                return
+            }
+        }
+        // The QR scanner is a Google Play module downloaded on first use; ask for it now so it is ready
+        // by the time the user reaches «اسکن QR» (it said "not ready" on the A56's first try).
+        com.baba.callvault.integrations.hub.HubPairing.prefetchScanner(this)
         // Cold start. Both of the PendingIntents that use FLAG_ACTIVITY_CLEAR_TOP arrive this way
         // rather than through onNewIntent whenever the Activity is not already on top, because the
         // launch mode is `standard`: CLEAR_TOP with no SINGLE_TOP destroys the existing instance and
@@ -300,6 +315,8 @@ class MainActivity : AppCompatActivity() {
     }
 
     private companion object {
+        /** First-launch locale rebuild happened (process-wide, so recreate() can never loop). */
+        var localeRecreated = false
         /** Survives an Activity recreation only; never written when the process is going away. */
         const val KEY_IS_UNLOCKED = "is_unlocked"
     }

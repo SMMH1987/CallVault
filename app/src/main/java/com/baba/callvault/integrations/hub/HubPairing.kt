@@ -56,6 +56,16 @@ object HubPairing {
         ContextCompat.checkSelfPermission(context, it) != PackageManager.PERMISSION_GRANTED
     }
 
+    /** Downloads the scanner module in the background (Play services ModuleInstall); harmless if present. */
+    fun prefetchScanner(context: Context) {
+        runCatching {
+            val req = com.google.android.gms.common.moduleinstall.ModuleInstallRequest.newBuilder()
+                .addApi(GmsBarcodeScanning.getClient(context)).build()
+            com.google.android.gms.common.moduleinstall.ModuleInstall.getClient(context).installModules(req)
+                .addOnFailureListener { AppLogger.w(TAG, "Scanner prefetch failed: ${it.javaClass.simpleName}") }
+        }
+    }
+
     /** Opens the scanner; a valid pairing QR continues in [PairActivity], anything else says so. */
     fun scan(context: Context) {
         val options = GmsBarcodeScannerOptions.Builder()
