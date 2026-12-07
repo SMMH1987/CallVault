@@ -8,6 +8,7 @@
 #   D  modified just now (maybe still recording)        -> NOT sent until it settles
 #   notes.txt                                           -> ignored
 # A second scan sends nothing new. Writes emulator-report/summary.md. Exit 1 on failure.
+# The upload name is ASCII-only (spaces become "_"), so the checks below look for "_" forms.
 set -u
 OUT=emulator-report; mkdir -p "$OUT"; S="$OUT/summary.md"; FAILS=0
 PKG=com.baba.callvault; DIR=/sdcard/Android/data/$PKG/files/WatchedE2E
@@ -52,9 +53,9 @@ for i in $(seq 1 60); do [ "$(count uploads)" -ge 2 ] && break; sleep 3; done
 sleep 10; state > "$OUT/hub-state-1.json"; ST=$(cat "$OUT/hub-state-1.json")
 
 [ "$(count uploads)" = 2 ] && ok "first scan sent exactly 2 files (A and B)" || bad "first scan sent $(count uploads) files, expected 2"
-echo "$ST" | grep -q "Call recording 09121234567" && ok "A was sent" || bad "A was not sent"
-echo "$ST" | grep -q "Ali Rezaei" && ok "B (contact name in the file name) was sent" || bad "B was not sent"
-echo "$ST" | grep -q "renamed copy" && bad "the renamed copy of A was sent" || ok "renamed copy of A was NOT sent (same content)"
+echo "$ST" | grep -q "09121234567_241205_143012" && ok "A was sent" || bad "A was not sent"
+echo "$ST" | grep -q "Ali_Rezaei_241206" && ok "B (contact name in the file name) was sent" || bad "B was not sent"
+echo "$ST" | grep -q "renamed_copy" && bad "the renamed copy of A was sent" || ok "renamed copy of A was NOT sent (same content)"
 echo "$ST" | grep -q "09350000000" && bad "C (already in the company) was sent" || ok "C, already sent by another phone, was NOT sent"
 echo "$ST" | grep -q "09120000000" && bad "D (just modified) was sent while it may still be recording" || ok "D (modified just now) waited"
 echo "$ST" | grep -q "notes.txt" && bad "a non-audio file was sent" || ok "notes.txt ignored"
