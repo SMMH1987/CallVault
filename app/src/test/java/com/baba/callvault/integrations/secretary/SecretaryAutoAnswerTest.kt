@@ -25,4 +25,17 @@ class SecretaryAutoAnswerTest {
         assertNull(SecretaryAutoAnswer.config("not json"))
         assertNull(SecretaryAutoAnswer.config(null))
     }
+
+    @Test fun numberFromTheSecondRingBroadcastIsKept() {
+        // A56, 7 Dec 2026 20:14: RINGING number=null, then 70 ms later RINGING with the number.
+        assertEquals("09121234567", SecretaryAutoAnswer.laterNumber(null, "09121234567"))
+        assertEquals("09121234567", SecretaryAutoAnswer.laterNumber("09121234567", null))
+        assertEquals("09121234567", SecretaryAutoAnswer.laterNumber("09121234567", "0999"))
+    }
+
+    @Test fun offHoursAlertComesFromTheHubOrTheOldSwitch() {
+        assertEquals("buzz", SecretaryAutoAnswer.config("""{"secretary_enabled":true}""")!!.offHoursAlert)
+        assertEquals("panel", SecretaryAutoAnswer.config("""{"off_hours_staff_alert":"panel"}""")!!.offHoursAlert)
+        assertEquals("ring", SecretaryAutoAnswer.config("""{"call_staff_off_hours":true}""")!!.offHoursAlert)
+    }
 }

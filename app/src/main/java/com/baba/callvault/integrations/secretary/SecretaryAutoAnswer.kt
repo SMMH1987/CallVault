@@ -65,13 +65,17 @@ internal object SecretaryAutoAnswer {
     private var preparing = false
     private var number: String? = null
 
+    /** The number to keep when RINGING arrives again: the first broadcast often has none. */
+    internal fun laterNumber(current: String?, incoming: String?): String? =
+        if (current.isNullOrBlank() && !incoming.isNullOrBlank()) incoming else current
+
     @Synchronized
     fun onState(context: Context, state: Int, phoneNumber: String?) {
         when (state) {
             TelephonyManager.CALL_STATE_RINGING -> {
                 // Android sends RINGING twice: first without the number, then (with READ_CALL_LOG) with it.
                 // Keep the number from the second one; otherwise leave a ringing or busy line alone.
-                if (ringing || offhook) { if (ringing && number.isNullOrBlank() && !phoneNumber.isNullOrBlank()) number = phoneNumber; return }
+                if (ringing || offhook) { if (ringing) number = laterNumber(number, phoneNumber); return }
                 ringing = true; weAnswered = false; number = phoneNumber
                 val app = context.applicationContext
                 val cfg = activeConfig(app) ?: return
