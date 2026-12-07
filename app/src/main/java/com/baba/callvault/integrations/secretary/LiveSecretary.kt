@@ -73,6 +73,7 @@ internal object LiveSecretary {
         val app = context.applicationContext
         appContext = app
         aborted = false
+        if (answer == null) SecretaryTiming.reset()   // a started-by-hand conversation: fresh diagnostics
         lineUp = if (answer != null) CountDownLatch(1) else null
         _ui.value = Ui(starting = true, route = route, speaker = route.inCall && AppPreferences(app).isSecretaryListenOnSpeaker())
         io.execute {
@@ -145,10 +146,14 @@ internal object LiveSecretary {
         val brain = object : SecretaryEngine.Brain {
             override fun turn(text: String): SecretaryEngine.Reply {
                 val t0 = android.os.SystemClock.elapsedRealtime()
-                return hub.turn(session.id, text).also { SecretaryTiming.hub(android.os.SystemClock.elapsedRealtime() - t0) }
+                return hub.turn(session.id, text).also {
+                    SecretaryTiming.hub(android.os.SystemClock.elapsedRealtime() - t0)
+                    if (it.action == "transfer") SecretaryTiming.handover("the model chose to transfer")
+                }
             }
             override fun takeover() = hub.takeover(session.id)
-            override fun end(outcome: String?, talkSeconds: Int) = hub.end(session.id, outcome, talkSeconds)
+            override fun end(outcome: String?, talkSeconds: Int) =
+                hub.end(session.id, outcome, talkSeconds, SecretaryTiming.snapshot())
         }
         val voice = SonioxMouth(keys, out).also { mouthNow = it }
         // Tell speech-to-text what the secretary is about to say (enable_agent_text_input).
@@ -171,6 +176,7 @@ internal object LiveSecretary {
 
     /** «من ادامه می‌دهم»: the secretary says the hand-over sentence, then the microphone opens. */
     fun takeover() = loop.execute {
+        SecretaryTiming.handover("the employee pressed take over")
         engine?.takeover()
         // Free the microphone right after the hand-over sentence, not after the 4 s cleanup.
         loop.schedule(Runnable { appContext?.let { muteMic(it, false) } }, 2500, TimeUnit.MILLISECONDS)

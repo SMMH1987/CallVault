@@ -90,6 +90,8 @@ internal class SonioxEars(
         } catch (e: Exception) {
             running.set(false)
             AppLogger.w("CV:SecTiming", "stt capture open failed: ${e.message}")
+            SecretaryTiming.error("capture: ${e.message}")
+            SecretaryTiming.handover("call audio could not be opened")
             onError(e.message ?: "audio")
             return
         }
@@ -108,6 +110,8 @@ internal class SonioxEars(
             override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
                 if (running.get()) {
                     AppLogger.w("CV:SecTiming", "stt socket failed: ${t.message ?: response?.code}")
+                    SecretaryTiming.error("stt socket: ${t.message ?: response?.code}")
+                    SecretaryTiming.handover("stt socket failed")
                     onError("STT: ${t.message ?: response?.code}")
                 }
             }
@@ -187,6 +191,8 @@ internal class SonioxEars(
         val m = runCatching { JSONObject(text) }.getOrNull() ?: return
         if (m.has("error_code")) {
             AppLogger.w("CV:SecTiming", "stt error ${m.optInt("error_code")}: ${m.optString("error_message")}")
+            SecretaryTiming.error("stt ${m.optInt("error_code")}: ${m.optString("error_message")}")
+            SecretaryTiming.handover("stt error ${m.optInt("error_code")}: ${m.optString("error_message")}")
             onError("STT: " + m.optString("error_message")); return
         }
         val tokens = m.optJSONArray("tokens") ?: return
@@ -208,7 +214,11 @@ internal class SonioxEars(
             val sentence = finalText.toString().trim()
             finalText.setLength(0)
             SecretaryTiming.final()
-            if (lastEndMs > 0) AppLogger.i("CV:SecTiming", "stt lag: last word ended in the call ${lagMs(lastEndMs) ?: -1} ms before its sentence was final")
+            if (lastEndMs > 0) {
+                val lag = lagMs(lastEndMs) ?: -1
+                AppLogger.i("CV:SecTiming", "stt lag: last word ended in the call $lag ms before its sentence was final")
+                SecretaryTiming.sttLag(lag)
+            }
             onFinal(sentence)
         } else {
             onPartial((finalText.toString() + live).trim())
@@ -304,7 +314,10 @@ internal class SonioxMouth(
             override fun onMessage(webSocket: WebSocket, text: String) {
                 if (gen != generation) return
                 val m = runCatching { JSONObject(text) }.getOrNull() ?: return
-                if (m.has("error_code")) { finish("TTS: " + m.optString("error_message")); webSocket.cancel(); return }
+                if (m.has("error_code")) {
+                    SecretaryTiming.error("tts ${m.optInt("error_code")}: ${m.optString("error_message")}")
+                    finish("TTS: " + m.optString("error_message")); webSocket.cancel(); return
+                }
                 m.optString("audio").takeIf { it.isNotEmpty() }?.let {
                     if (firstAudio.compareAndSet(false, true)) SecretaryTiming.firstAudio()
                     playback.write(Base64.decode(it, Base64.DEFAULT))

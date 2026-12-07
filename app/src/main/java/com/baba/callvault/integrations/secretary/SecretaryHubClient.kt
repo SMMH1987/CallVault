@@ -49,9 +49,10 @@ internal class SecretaryHubClient(baseUrl: String, private val token: String) {
         request("POST", "/v1/secretary/sessions/$sessionId/takeover", "{}")
     }
 
-    fun end(sessionId: String, outcome: String?, talkSeconds: Int) {
+    fun end(sessionId: String, outcome: String?, talkSeconds: Int, diag: JSONObject? = null) {
         val body = JSONObject().put("talk_seconds", talkSeconds)
         if (outcome != null) body.put("outcome", outcome)
+        if (diag != null) body.put("diag", diag)
         request("POST", "/v1/secretary/sessions/$sessionId/end", body.toString())
     }
 
