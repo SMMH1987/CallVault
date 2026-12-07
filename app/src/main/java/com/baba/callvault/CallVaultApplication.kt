@@ -56,11 +56,22 @@ class CallVaultApplication : Application() {
         runCatching {
             val prefs = AppPreferences(applicationContext)
             if (!prefs.isLanguageDefaultApplied()) {
-                if (androidx.appcompat.app.AppCompatDelegate.getApplicationLocales().isEmpty) {
-                    androidx.appcompat.app.AppCompatDelegate.setApplicationLocales(
-                        androidx.core.os.LocaleListCompat.forLanguageTags("fa"))
+                // Android 13+ (API 33) keeps per-app languages itself: ask the system LocaleManager
+                // directly. AppCompatDelegate called here, before any Activity exists, did nothing
+                // on the A56 (Android 16) yet we recorded "done" (7 Dec 2026). Rule: record done only
+                // after reading the value back.
+                val ok = if (android.os.Build.VERSION.SDK_INT >= 33) {
+                    val lm = getSystemService(android.app.LocaleManager::class.java)
+                    if (lm.applicationLocales.isEmpty) lm.applicationLocales = android.os.LocaleList.forLanguageTags("fa")
+                    !lm.applicationLocales.isEmpty
+                } else {
+                    if (androidx.appcompat.app.AppCompatDelegate.getApplicationLocales().isEmpty) {
+                        androidx.appcompat.app.AppCompatDelegate.setApplicationLocales(
+                            androidx.core.os.LocaleListCompat.forLanguageTags("fa"))
+                    }
+                    true
                 }
-                prefs.setLanguageDefaultApplied()
+                if (ok) prefs.setLanguageDefaultApplied()
             }
         }.onFailure { AppLogger.w(TAG, "First-run language not set: ${it.message}") }
 

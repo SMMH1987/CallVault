@@ -427,7 +427,7 @@ class AppPreferences(context: Context) {
         HUB_DEVICE_ROLE("hub_device_role"),
         HUB_USER_NAME("hub_user_name"),
         HUB_USER_ROLE("hub_user_role"),
-        LANGUAGE_DEFAULT_APPLIED("language_default_applied"),
+        LANGUAGE_DEFAULT_APPLIED("language_default_applied_v2"),  // v2: v1 was set although the locale never stuck (A56, 7 Dec)
 
         // --- Voice agent settings server (this fork) ---
         AGENT_SERVER_URL("agent_server_url"),
