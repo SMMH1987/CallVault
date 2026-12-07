@@ -98,12 +98,35 @@ class SecretaryEngine(
         /** Until Siax picks a guaranteed time: no clock promise inside working hours. */
         const val IN_HOURS = "در اولین فرصت"
         const val OFF_HOURS = "اول وقت روز کاری بعد"
-        fun fill(c: Config, onSite: Boolean, phoneKnown: Boolean): Config {
-            val w = if (onSite) IN_HOURS else OFF_HOURS
-            val sorry = if (phoneKnown) c.sorryText else
-                "ممنون که پشت خط ماندید. همکارم الان نمی‌تواند پای تلفن بیاید و شماره‌تان برای ما نمایش داده نمی‌شود؛ لطفاً $WHEN دوباره تماس بگیرید. خدانگهدار."
-            return c.copy(noStaffText = c.noStaffText.replace("\$WHEN", w),
-                messageTakenText = c.messageTakenText.replace("\$WHEN", w), sorryText = sorry.replace("\$WHEN", w))
+        private const val OFF_NO_STAFF = "ممنون که تماس گرفتید. همکارانم الان سر کار نیستند، ولی من پیامتان را می‌گیرم. اسم و کارتان را بگویید تا {when} با شما تماس بگیرند."
+        private const val OFF_NO_STAFF_HIDDEN = "ممنون که تماس گرفتید. همکارانم الان سر کار نیستند و شماره‌تان برای من نمایش داده نمی‌شود. اسم و شماره‌تان را بگویید تا {when} با شما تماس بگیرند."
+        private const val NO_STAFF_HIDDEN = "ممنون که پشت خط ماندید. همکارم الان نمی‌تواند پای تلفن بیاید و شماره‌تان برای من نمایش داده نمی‌شود. اسم و شماره‌تان را بگویید تا {when} با شما تماس بگیرد."
+        private const val OFF_TAKEN = "پیامتان را ثبت کردم و همکارانم {when} با شما تماس می‌گیرند. لازم نیست دوباره زنگ بزنید. خدانگهدار."
+        private const val OFF_SORRY = "ممنون که تماس گرفتید. همکارانم الان سر کار نیستند. شماره‌تان را برایشان ثبت کردم و {when} با شما تماس می‌گیرند. لازم نیست دوباره زنگ بزنید. خدانگهدار."
+        private const val SORRY_HIDDEN = "ممنون که پشت خط ماندید. همکارم الان نمی‌تواند پای تلفن بیاید و شماره‌تان برای من نمایش داده نمی‌شود؛ لطفاً {when} دوباره تماس بگیرید. خدانگهدار."
+
+        /**
+         * [inHours] picks the promised time; [ringStaff] whether the caller waited for a colleague
+         * («ممنون که پشت خط ماندید») or nobody was rung at all (off hours); [phoneKnown] whether we may
+         * say «شماره‌تان را ثبت کردم» or must ask for the number.
+         */
+        fun fill(c: Config, inHours: Boolean, ringStaff: Boolean, phoneKnown: Boolean): Config {
+            val w = if (inHours) IN_HOURS else OFF_HOURS
+            val waited = ringStaff
+            val noStaff = when {
+                waited && phoneKnown -> c.noStaffText
+                waited -> NO_STAFF_HIDDEN
+                phoneKnown -> OFF_NO_STAFF
+                else -> OFF_NO_STAFF_HIDDEN
+            }
+            val taken = if (waited) c.messageTakenText else OFF_TAKEN
+            val sorry = when {
+                !phoneKnown -> SORRY_HIDDEN
+                waited -> c.sorryText
+                else -> OFF_SORRY
+            }
+            fun f(t: String) = t.replace("{when}", w)
+            return c.copy(staffOnSite = ringStaff, noStaffText = f(noStaff), messageTakenText = f(taken), sorryText = f(sorry))
         }
     }
 
@@ -113,9 +136,9 @@ class SecretaryEngine(
         val holdText: String = "لطفاً چند لحظه پشت خط بمانید؛ همکارم را صدا می‌زنم.",
         val holdAgainText: String = "هنوز همکارم را صدا می‌زنم؛ ممنون از صبرتان.",
         val staffHereText: String = "همکارم پشت خط است، بفرمایید.",
-        val noStaffText: String = "ممنون که پشت خط ماندید. همکارم الان نمی‌تواند پای تلفن بیاید. اسم و پیامتان را بگویید تا برایش ثبت کنم؛ $WHEN با شما تماس می‌گیرد.",
-        val messageTakenText: String = "پیامتان را برایش ثبت کردم و $WHEN با شما تماس می‌گیرد. لازم نیست دوباره زنگ بزنید. خدانگهدار.",
-        val sorryText: String = "ممنون که پشت خط ماندید. همکارم الان نمی‌تواند پای تلفن بیاید و نمی‌خواهم بیشتر معطل شوید. شماره‌تان را برایش ثبت کردم و $WHEN با شما تماس می‌گیرد. لازم نیست دوباره زنگ بزنید. خدانگهدار.",
+        val noStaffText: String = "ممنون که پشت خط ماندید. همکارم الان نمی‌تواند پای تلفن بیاید. اسم و پیامتان را بگویید تا برایش ثبت کنم؛ {when} با شما تماس می‌گیرد.",
+        val messageTakenText: String = "پیامتان را برایش ثبت کردم و {when} با شما تماس می‌گیرد. لازم نیست دوباره زنگ بزنید. خدانگهدار.",
+        val sorryText: String = "ممنون که پشت خط ماندید. همکارم الان نمی‌تواند پای تلفن بیاید و نمی‌خواهم بیشتر معطل شوید. شماره‌تان را برایش ثبت کردم و {when} با شما تماس می‌گیرد. لازم نیست دوباره زنگ بزنید. خدانگهدار.",
         val noInputText: String = "صدایی نمی‌شنوم. همکارم با شما تماس می‌گیرد. خدانگهدار.",
         /** How long the phone rings for the staff before the secretary comes back (Retell's human-detection timeout is 30 s). */
         val staffWaitMs: Long = 20_000,

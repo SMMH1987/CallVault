@@ -99,7 +99,7 @@ internal object LiveSecretary {
             }
             SecretaryTiming.stage("hub_session_ready")
             val keys = session.speech
-            if (keys == null) { fail("روی هسته کلید Soniox تنظیم نشده؛ منشی صوتی بدون آن کار نمی‌کند"); return@execute }
+            if (keys == null) { fail("روی هسته کلید سرویس گفتار تنظیم نشده؛ منشی صوتی بدون آن کار نمی‌کند"); return@execute }
             // The panel over the call screen: get its permission now, while it still rings.
             if (route.inCall) SecretaryOverlay.ensurePermission(app)
             if (answer != null) {
@@ -171,12 +171,11 @@ internal object LiveSecretary {
         }
         e = SecretaryEngine(
             brain = brain, mouth = mouth, ears = ears,
-            config = staffOnSite(app).let { onSite ->
-                SecretaryEngine.CallBack.fill(SecretaryEngine.Config(
-                    transferText = session.transferText.ifBlank { "شما را به همکارم وصل می‌کنم." },
-                    staffOnSite = onSite,
-                ), onSite, phoneKnown = !callerPhone.isNullOrBlank())
-            },
+            config = SecretaryEngine.CallBack.fill(
+                SecretaryEngine.Config(transferText = session.transferText.ifBlank { "شما را به همکارم وصل می‌کنم." }),
+                inHours = inWorkHours(app), ringStaff = inWorkHours(app) || callStaffOffHours(app),
+                phoneKnown = !callerPhone.isNullOrBlank(),
+            ),
             post = { loop.execute(it) }, background = { io.execute(it) }, clock = { System.currentTimeMillis() },
             onState = { s -> _ui.value = _ui.value.copy(state = s, running = !s.phase.finished, starting = false) },
             staff = object : SecretaryEngine.Staff {
@@ -222,12 +221,16 @@ internal object LiveSecretary {
 
     fun hangup() = loop.execute { engine?.hangup(); cleanupSoon() }
 
-    /** Inside the company's working hours (hub phone_setup); unknown hours count as "someone is there". */
-    private fun staffOnSite(app: Context): Boolean {
+    /** Inside the company's working hours (hub phone_setup); unknown hours count as "inside". */
+    private fun inWorkHours(app: Context): Boolean {
         val cfg = SecretaryAutoAnswer.config(AppPreferences(app).getSecretaryProfileCache()) ?: return true
         val now = java.time.LocalDateTime.now()
         return cfg.workHours.contains(now.dayOfWeek, now.toLocalTime())
     }
+
+    /** Dashboard «بیرون از ساعت کاری هم همکار صدا زده شود» (hub secretary.call_staff_off_hours, default off). */
+    private fun callStaffOffHours(app: Context): Boolean =
+        SecretaryAutoAnswer.config(AppPreferences(app).getSecretaryProfileCache())?.callStaffOffHours ?: false
 
     private fun cleanupSoon() {
         ticker?.cancel(false)
@@ -242,6 +245,12 @@ internal object LiveSecretary {
             SecretaryOverlay.hide()
         }, 4, TimeUnit.SECONDS)
     }
+
+    /**
+     * What staff see on the panel and in the app: plain Persian, never a service name or a raw error
+     * (Siax, 7 Dec 2026: no model or system details shown). The raw text stays in the log and diagnostics.
+     */
+    fun friendly(err: String?): String? = err?.let { if (it.any { c -> c in 'A'..'Z' || c in 'a'..'z' }) "ارتباط منشی با سرویس گفتار برقرار نشد؛ جزئیات در گزارش فنی ثبت شد" else it }
 
     private fun fail(msg: String) {
         AppLogger.w("CV:LiveSecretary", msg)

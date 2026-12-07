@@ -47,7 +47,9 @@ data class SecretaryConfig(
     val afterUnanswered: Int = 5,
     val workHours: WorkHours = WorkHours.DEFAULT,
     /** Numbers the secretary must never answer (VIPs, family). Normalised digits. */
-    val neverAnswer: Set<String> = emptySet()
+    val neverAnswer: Set<String> = emptySet(),
+    /** Hand-over outside working hours still rings the phone for staff (hub call_staff_off_hours). */
+    val callStaffOffHours: Boolean = false,
 ) {
     companion object {
         /** Reads the agent profile's flat keys (same keys as the editor fields). Missing keys keep defaults. */
@@ -74,7 +76,8 @@ data class SecretaryConfig(
                 afterRings = i("after_rings", 4),
                 afterUnanswered = i("after_unanswered", 5),
                 workHours = d.copy(days = days, start = t("work_start", d.start), end = t("work_end", d.end)),
-                neverAnswer = never
+                neverAnswer = never,
+                callStaffOffHours = b("call_staff_off_hours"),
             )
         }
     }

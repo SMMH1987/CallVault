@@ -136,7 +136,7 @@ internal fun SecretaryLiveSection(preferences: AppPreferences, expanded: Boolean
                 }
             }
             Spacer(Modifier.height(12.dp))
-            ui.error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+            LiveSecretary.friendly(ui.error)?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
             if (!hubReady) Text(stringResource(R.string.secl_needs_hub), color = MaterialTheme.colorScheme.error,
                 style = MaterialTheme.typography.bodySmall)
             Button(enabled = hubReady, modifier = Modifier.fillMaxWidth(), onClick = {
@@ -176,7 +176,7 @@ private fun LiveConversation(ui: LiveSecretary.Ui) {
             if (s.partial.isNotBlank()) Text(s.partial, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 style = MaterialTheme.typography.bodySmall)
         }
-        (ui.error ?: s.error)?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+        LiveSecretary.friendly(ui.error ?: s.error)?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
         if (ui.running) {
             Button(onClick = { LiveSecretary.takeover() }, modifier = Modifier.fillMaxWidth().height(64.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.tertiary)) {

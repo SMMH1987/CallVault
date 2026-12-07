@@ -123,7 +123,7 @@ internal object SecretaryOverlay {
                 captions.text = text.ifBlank { if (ui.starting) "در حال آماده شدن…" else "" }
                 scroll.post { scroll.fullScroll(View.FOCUS_DOWN) }
                 speaker.text = if (ui.speaker) "پخش روی گوشی" else "پخش روی بلندگو"
-                (ui.error ?: s.error)?.let { mic.text = it }
+                LiveSecretary.friendly(ui.error ?: s.error)?.let { mic.text = it }
                 val calling = s.phase == SecretaryEngine.Phase.CALLING_STAFF
                 title.text = if (calling) "مشتری منتظر شماست! جواب دهید" else "منشی هوشمند پشت خط است"
                 takeover.text = if (calling) "جواب می‌دهم" else "من ادامه می‌دهم"
