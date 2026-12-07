@@ -79,6 +79,9 @@ internal class SonioxEars(
         .put("num_channels", 1)
         .put("language_hints", JSONArray(keys.languageHints))
         .put("enable_endpoint_detection", true)
+        // Soniox waits up to 2000 ms (default) after speech ends before it calls the sentence done;
+        // 800 ms (allowed 500..3000) answers sooner. docs.soniox.com/stt/rt/endpoint-detection, 7 Dec 2026.
+        .put("max_endpoint_delay_ms", 800)
 
     private fun pump(ws: WebSocket) {
         val buf = ByteArray(capture.sampleRate / 10 * 2)          // 100 ms frames

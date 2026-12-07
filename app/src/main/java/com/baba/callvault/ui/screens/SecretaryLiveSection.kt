@@ -34,6 +34,7 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -104,6 +105,15 @@ internal fun SecretaryLiveSection(preferences: AppPreferences, expanded: Boolean
                             color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
+            }
+            // Hear the call in the room while the secretary holds it. The hub setting (listen_on_speaker)
+            // overwrites this on the next sync; the in-call button changes it for one call only.
+            var listen by remember { mutableStateOf(preferences.isSecretaryListenOnSpeaker()) }
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)
+                .clickable { listen = !listen; preferences.setSecretaryListenOnSpeaker(listen) }) {
+                Text(stringResource(R.string.secl_listen_speaker), style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.weight(1f))
+                Switch(checked = listen, onCheckedChange = { listen = it; preferences.setSecretaryListenOnSpeaker(it) })
             }
             Spacer(Modifier.height(12.dp))
             Text(stringResource(R.string.secl_voice_label), style = MaterialTheme.typography.labelLarge,

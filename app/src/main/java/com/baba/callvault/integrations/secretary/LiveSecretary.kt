@@ -93,6 +93,8 @@ internal object LiveSecretary {
             }
             val keys = session.speech
             if (keys == null) { fail("روی هسته کلید Soniox تنظیم نشده؛ منشی صوتی بدون آن کار نمی‌کند"); return@execute }
+            // The panel over the call screen: get its permission now, while it still rings.
+            if (route.inCall) SecretaryOverlay.ensurePermission(app)
             if (answer != null) {
                 if (aborted) { fail("تماس پیش از پاسخ قطع شد"); return@execute }
                 answer()
@@ -124,6 +126,7 @@ internal object LiveSecretary {
             muteMic(app, true)
             out.monitor = _ui.value.speaker
             SecretaryCallControls.show(app, _ui.value.speaker)
+            SecretaryOverlay.show(app)
         }
         lateinit var e: SecretaryEngine
         val ears = SonioxEars(keys, AudioCapture(route),
@@ -172,6 +175,7 @@ internal object LiveSecretary {
         loop.schedule(Runnable {
             playback?.close(); playback = null; engine = null
             appContext?.let { muteMic(it, false); SecretaryCallControls.hide(it) }
+            SecretaryOverlay.hide()
         }, 4, TimeUnit.SECONDS)
     }
 
