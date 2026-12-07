@@ -680,6 +680,13 @@ fun SettingsContent(
                     onToggle = { onToggleSection(SECTION_GENERAL) }
                 )
             }
+            // Help and common problems: all topics in one place (the same text as each section's «؟»).
+            if (tab == TAB_ADVANCED) item {
+                HelpSection(
+                    expanded = openSection == SECTION_HELP,
+                    onToggle = { onToggleSection(SECTION_HELP) }
+                )
+            }
             // Debug section: always visible so anyone can enable logging and share logs to report an issue.
             if (tab == TAB_ADVANCED) item {
                 BugReportSection(
@@ -841,6 +848,7 @@ private const val SECTION_RETENTION = "retention"
 private const val SECTION_AUDIO = "audio"
 private const val SECTION_TRANSCRIPTION = "transcription"
 private const val SECTION_GENERAL = "general"
+private const val SECTION_HELP = "help"
 
 // Sub-section keys. Scoped to their parent section, so the same value can never collide across two.
 private const val SUB_FILE_NAME = "sub_file_name"
