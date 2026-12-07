@@ -10,13 +10,13 @@ A() { adb -s "$D" "$@"; }
 
 echo "=================== CallVault handoff diagnostics ==================="
 echo "--- device / build ---"
-A shell "dumpsys package com.baba.callvault | grep -m1 -E 'versionName|versionCode'"
+A shell "dumpsys package ir.hamdabir.app | grep -m1 -E 'versionName|versionCode'"
 A shell "getprop sys.usb.config; getprop service.adb.tcp.port; settings get global adb_wifi_enabled"
 
 echo
 echo "--- (B) daemon + app processes ---"
 A shell 'ps -A -o PID,USER,NAME | awk "\$2==\"shell\" && \$3==\"app_process\"{print \"daemon pid=\" \$1}"' || echo "daemon=DEAD"
-A shell 'echo "app pid=$(pidof com.baba.callvault)"'
+A shell 'echo "app pid=$(pidof ir.hamdabir.app)"'
 
 echo
 echo "--- (A) LEAKED CAPTURE: any active record client? (uid 10xxx=app, 2000=daemon) ---"
@@ -27,7 +27,7 @@ A shell "dumpsys media.audio_flinger 2>/dev/null | grep -A3 -iE 'Input thread' |
 
 echo
 echo "--- (A) app threads: cv-handoff-* must NOT be present when idle ---"
-A shell 'P=$(pidof com.baba.callvault); for t in /proc/$P/task/*/comm; do C=$(cat $t 2>/dev/null); case "$C" in cv-*) echo "  $C";; esac; done; echo "  (nothing above = clean)"'
+A shell 'P=$(pidof ir.hamdabir.app); for t in /proc/$P/task/*/comm; do C=$(cat $t 2>/dev/null); case "$C" in cv-*) echo "  $C";; esac; done; echo "  (nothing above = clean)"'
 
 echo
 echo "--- recent recordings (0 bytes = failed) ---"

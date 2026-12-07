@@ -66,7 +66,7 @@ object SystemLogFilter {
     )
 
     /** How a line says it concerns CallVault: the app package, or the daemon's process and shell uid. */
-    private val OURS = listOf("com.baba.callvault", "app_process", "com.android.shell", "uid:2000")
+    private val OURS = listOf("ir.hamdabir.app", "com.baba.callvault", "app_process", "com.android.shell", "uid:2000")
 
     /** Our own lines, app and daemon alike. */
     private const val OWN_TAG_PREFIX = "CV:"

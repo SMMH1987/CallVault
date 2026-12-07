@@ -9,7 +9,7 @@
 
     It is inert until granted, and granting is a deliberate adb command:
 
-        adb shell appops set com.baba.callvault.instrtest MANAGE_EXTERNAL_STORAGE allow
+        adb shell appops set ir.hamdabir.app.instrtest MANAGE_EXTERNAL_STORAGE allow
 
     The real app has never asked for this and must not: it reaches recordings through the folders
     the user picked, which is the whole point of using the Storage Access Framework.

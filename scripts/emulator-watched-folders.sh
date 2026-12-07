@@ -10,7 +10,7 @@
 # A second scan sends nothing new. Writes emulator-report/summary.md. Exit 1 on failure.
 set -u
 OUT=emulator-report; mkdir -p "$OUT"; S="$OUT/summary.md"; FAILS=0
-PKG=com.baba.callvault; DIR=/sdcard/Android/data/$PKG/files/WatchedE2E
+PKG=ir.hamdabir.app; DIR=/sdcard/Android/data/$PKG/files/WatchedE2E
 ok() { echo "✅ $1" >> "$S"; }
 bad() { echo "❌ $1" >> "$S"; FAILS=$((FAILS+1)); }
 state() { curl -fsS http://127.0.0.1:8766/_state; }

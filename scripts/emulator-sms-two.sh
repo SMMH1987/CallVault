@@ -9,7 +9,7 @@
 # Writes emulator-report/summary.md. Exit 1 on failure.
 set -u
 OUT=emulator-report; mkdir -p "$OUT"; S="$OUT/summary.md"; FAILS=0
-A=emulator-5554; B=emulator-5556; PKG=com.baba.callvault
+A=emulator-5554; B=emulator-5556; PKG=ir.hamdabir.app
 ok() { echo "✅ $1" >> "$S"; }
 skip() { echo "⏭️ SKIP $1" >> "$S"; }
 bad() { echo "❌ $1" >> "$S"; FAILS=$((FAILS+1)); }

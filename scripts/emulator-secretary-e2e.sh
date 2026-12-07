@@ -30,7 +30,7 @@ LOGCAT=$!
 
 for FLAVOR in full demo; do
   APK=$(ls app/build/outputs/apk/$FLAVOR/debug/*.apk 2>/dev/null | head -1)
-  PKG=com.baba.callvault; [ "$FLAVOR" = demo ] && PKG=com.baba.callvault.demo
+  PKG=ir.hamdabir.app; [ "$FLAVOR" = demo ] && PKG=ir.hamdabir.app.demo
   echo "::group::$FLAVOR"
   echo "## Edition: $FLAVOR" >> "$SUMMARY"
   if [ -z "$APK" ]; then echo "❌ no APK built" >> "$SUMMARY"; FAILS=$((FAILS+1)); echo "::endgroup::"; continue; fi
@@ -116,7 +116,7 @@ done
 kill $LOGCAT 2>/dev/null
 grep -n "SecretaryE2E" "$OUT/logcat.txt" > "$OUT/secretary-log.txt" || true
 echo "::group::secretary log"; grep -E "SecretaryE2E|Soniox|secretary" "$OUT/logcat.txt" | grep -v RESULT | tail -60; echo "::endgroup::"
-grep -n -A30 "FATAL EXCEPTION" "$OUT/logcat.txt" | grep -B2 -A30 "Process: com.baba.callvault" > "$OUT/crashes.txt" || true
+grep -n -A30 "FATAL EXCEPTION" "$OUT/logcat.txt" | grep -B2 -A30 "Process: ir.hamdabir.app" > "$OUT/crashes.txt" || true
 if [ -s "$OUT/crashes.txt" ]; then echo "❌ crash in logcat (crashes.txt)" >> "$SUMMARY"; FAILS=$((FAILS+1)); fi
 echo "" >> "$SUMMARY"; echo "**Result: $([ $FAILS = 0 ] && echo 'all passed' || echo "$FAILS failed")**" >> "$SUMMARY"
 cat "$SUMMARY"

@@ -148,7 +148,7 @@ android {
     ndkVersion = "27.2.12479018"
 
     defaultConfig {
-        applicationId = "com.baba.callvault" // never change: phones would not accept the next APK as an update
+        applicationId = "ir.hamdabir.app" // Hamdabir id (Siax, 7 Dec 2026). Never change again after release: phones would not accept the next APK as an update
         // Product display name: the ONLY place to rename the app. The GPL notice in About keeps "CallVault".
         resValue("string", "app_name", productName)
         minSdk = 30
@@ -169,7 +169,7 @@ android {
         // Default provider authority. Only an isolated instrumented build overrides it; every normal
         // build resolves to exactly the string RecorderBinderProvider.AUTHORITY hardcodes, so release
         // output is unchanged.
-        manifestPlaceholders["recorderAuthority"] = "com.baba.callvault.recorder"
+        manifestPlaceholders["recorderAuthority"] = "ir.hamdabir.app.recorder"
 
         buildConfigField("String", "CI_BUILD_NUMBER", "\"${ciBuildNumber.get()}\"")
         buildConfigField("boolean", "ON_DEVICE_AI", onDeviceAi.toString())
@@ -313,7 +313,7 @@ android {
                 // moves; every normal build keeps the authority RecorderBinderProvider.AUTHORITY
                 // expects. The isolated build never uses that provider — the instrumented tests
                 // exercise the whisper.cpp JNI bridge, which needs no provider and no daemon.
-                manifestPlaceholders["recorderAuthority"] = "com.baba.callvault.instrtest.recorder"
+                manifestPlaceholders["recorderAuthority"] = "ir.hamdabir.app.instrtest.recorder"
             }
         }
     }
