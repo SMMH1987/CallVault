@@ -67,6 +67,19 @@ internal class SonioxEars(
     private var socket: WebSocket? = null
     private val running = AtomicBoolean(false)
     private val finalText = StringBuilder()
+    /** Audio position sent so far, and when each 100 ms frame left: to measure the real STT lag. */
+    @Volatile private var sentSamples = 0L
+    private val sentAt = ArrayDeque<LongArray>()
+    @Volatile private var lastEndMs = -1L
+
+    /**
+     * The real speech-to-text lag for a word: now minus the moment the audio holding its end
+     * (Soniox's end_ms, a position in the audio we sent) was read from the call. Unlike the time
+     * the text arrived, this includes every queue on the way (A56 call 7 Dec: 16-35 s).
+     */
+    private fun lagMs(endMs: Long): Long? = synchronized(sentAt) {
+        sentAt.firstOrNull { it[0] >= endMs }?.let { android.os.SystemClock.elapsedRealtime() - it[1] }
+    }
 
     override fun start() {
         if (!running.compareAndSet(false, true)) return
@@ -139,7 +152,14 @@ internal class SonioxEars(
                 val m = n / 2
                 for (i in 0 until m) law[i] = Mulaw.encode(((buf[2 * i].toInt() and 0xFF) or (buf[2 * i + 1].toInt() shl 8)).toShort().toInt())
                 if (ws.queueSize() > maxQueued) dropped += m
-                else { ws.send(law.toByteString(0, m)); sentSec += m }
+                else {
+                    ws.send(law.toByteString(0, m)); sentSec += m
+                    sentSamples += m
+                    synchronized(sentAt) {
+                        sentAt.addLast(longArrayOf(sentSamples * 1000L / capture.sampleRate, android.os.SystemClock.elapsedRealtime()))
+                        while (sentAt.size > 600) sentAt.removeFirst()   // ~60 s of 100 ms frames
+                    }
+                }
             }
             val now = android.os.SystemClock.elapsedRealtime()
             if (now - tick >= 1000) {
@@ -160,7 +180,10 @@ internal class SonioxEars(
             val s = t.optString("text")
             when {
                 s == "<end>" -> end = true
-                t.optBoolean("is_final") -> { finalText.append(s); if (s.isNotBlank()) SecretaryTiming.word() }
+                t.optBoolean("is_final") -> {
+                    finalText.append(s)
+                    if (s.isNotBlank()) { SecretaryTiming.word(); t.optLong("end_ms", -1).takeIf { it > 0 }?.let { lastEndMs = it } }
+                }
                 else -> { live.append(s); if (s.isNotBlank()) SecretaryTiming.word() }
             }
         }
@@ -168,6 +191,7 @@ internal class SonioxEars(
             val sentence = finalText.toString().trim()
             finalText.setLength(0)
             SecretaryTiming.final()
+            if (lastEndMs > 0) AppLogger.i("CV:SecTiming", "stt lag: last word ended in the call ${lagMs(lastEndMs) ?: -1} ms before its sentence was final")
             onFinal(sentence)
         } else {
             onPartial((finalText.toString() + live).trim())

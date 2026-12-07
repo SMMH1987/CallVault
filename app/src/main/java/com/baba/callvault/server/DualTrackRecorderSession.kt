@@ -198,13 +198,14 @@ internal class DualTrackRecorderSession(
                 if (!pairer.due(slotNanos, System.nanoTime())) { Thread.sleep(SLOT_POLL_MS); continue }
                 val nearChunk = takeForSlot(qNear, slotNanos, pairer, ledger.near)
                 val farChunk = takeForSlot(qFar, slotNanos, pairer, ledger.far)
+                val thisSlot = slotNanos
                 slotNanos += CHUNK_NANOS
                 // The live secretary's voice belongs on OUR side: the muted microphone (uplink) does
                 // not carry it, so it is mixed in here (see SecretaryVoiceTap). A copy, so the
                 // shared silence buffer is never written.
                 val n = (nearChunk?.bytes ?: silence).let { near ->
                     val mixed = near.copyOf()
-                    if (SecretaryVoiceTap.mixInto(mixed, CHUNK_FRAMES) > 0) mixed else near
+                    if (SecretaryVoiceTap.mixInto(mixed, CHUNK_FRAMES, thisSlot) > 0) mixed else near
                 }
                 val f = farChunk?.bytes ?: silence
                 ledger.paired(nearChunk?.contentNanos, farChunk?.contentNanos)

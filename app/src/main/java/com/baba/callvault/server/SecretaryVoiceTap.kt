@@ -30,10 +30,17 @@ internal object SecretaryVoiceTap {
     private var head = 0
     private var size = 0
     private var last = 0
+    /** System.nanoTime of the sample at [head] — the recorder's clock too (its slots are content times). */
+    private var headNanos = 0L
+    private const val NANOS_PER_SAMPLE = 1_000_000_000L / OUT_RATE
 
     /** Secretary PCM-16 little-endian mono at [rate] Hz, as it is handed to the call track. */
     @Synchronized
     fun push(pcm: ByteArray, len: Int, rate: Int) {
+        val now = System.nanoTime()
+        // Contiguous speech continues the timeline; after a pause the timeline restarts at "now", so the
+        // file keeps the real gaps between sentences.
+        if (size == 0 || headNanos + size * NANOS_PER_SAMPLE < now) { head = 0; size = 0; headNanos = now }
         val factor = (OUT_RATE / rate).coerceAtLeast(1)
         var i = 0
         while (i + 1 < len) {
@@ -45,28 +52,38 @@ internal object SecretaryVoiceTap {
     }
 
     private fun put(v: Int) {
-        if (size == MAX_SAMPLES) { head = (head + 1) % MAX_SAMPLES; size-- }   // drop the oldest
+        if (size == MAX_SAMPLES) { head = (head + 1) % MAX_SAMPLES; size--; headNanos += NANOS_PER_SAMPLE }   // drop the oldest
         buf[(head + size) % MAX_SAMPLES] = v.toShort()
         size++
     }
 
     /** Barge-in or end of the call: what was not played must not be recorded. */
     @Synchronized
-    fun clear() { head = 0; size = 0; last = 0 }
+    fun clear() { head = 0; size = 0; last = 0; headNanos = 0 }
 
     /**
-     * Mixes up to [frames] waiting samples into [mono] (PCM-16 LE, 48 kHz) in place, clipping at the
-     * 16-bit limits. Returns how many were mixed; 0 when the secretary is quiet.
+     * Mixes the secretary samples that belong to the recording slot starting at [slotNanos] into [mono]
+     * (PCM-16 LE, 48 kHz, [frames] long) in place, clipping at the 16-bit limits. Aligned by time, so
+     * a greeting spoken before the recorder started is not written late: samples older than the slot
+     * are dropped, samples for a later slot wait. Returns how many were mixed.
      */
     @Synchronized
-    fun mixInto(mono: ByteArray, frames: Int): Int {
-        val n = minOf(frames, size)
+    fun mixInto(mono: ByteArray, frames: Int, slotNanos: Long): Int {
+        if (size == 0) return 0
+        if (headNanos < slotNanos) {                       // stale: before this slot
+            val skip = minOf(size.toLong(), (slotNanos - headNanos) / NANOS_PER_SAMPLE).toInt()
+            head = (head + skip) % MAX_SAMPLES; size -= skip; headNanos += skip * NANOS_PER_SAMPLE
+            if (size == 0) return 0
+        }
+        val offset = ((headNanos - slotNanos) / NANOS_PER_SAMPLE).toInt().coerceAtLeast(0)
+        if (offset >= frames) return 0                     // belongs to a later slot
+        val n = minOf(frames - offset, size)
         for (j in 0 until n) {
-            val o = j * 2
+            val o = (offset + j) * 2
             val cur = ((mono[o].toInt() and 0xFF) or (mono[o + 1].toInt() shl 8)).toShort().toInt()
             val v = (cur + buf[head]).coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt())
             mono[o] = (v and 0xFF).toByte(); mono[o + 1] = (v shr 8).toByte()
-            head = (head + 1) % MAX_SAMPLES; size--
+            head = (head + 1) % MAX_SAMPLES; size--; headNanos += NANOS_PER_SAMPLE
         }
         return n
     }
