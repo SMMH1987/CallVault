@@ -76,8 +76,7 @@ internal object SecretaryAutoAnswer {
                 val app = context.applicationContext
                 val cfg = activeConfig(app) ?: return
                 val started = System.currentTimeMillis()
-                val known = isKnownContact(app, phoneNumber)
-                poll = timer.scheduleWithFixedDelay({ tick(app, cfg, started, known) }, 0, 1, TimeUnit.SECONDS)
+                poll = timer.scheduleWithFixedDelay({ tick(app, cfg, started) }, 0, 1, TimeUnit.SECONDS)
             }
             TelephonyManager.CALL_STATE_OFFHOOK -> {
                 poll?.cancel(false)
@@ -114,8 +113,11 @@ internal object SecretaryAutoAnswer {
         return cfg
     }
 
-    private fun tick(app: Context, cfg: SecretaryConfig, started: Long, known: Boolean) {
+    private fun tick(app: Context, cfg: SecretaryConfig, started: Long) {
         val now = LocalDateTime.now()
+        // Read each tick: the number may arrive with the second RINGING broadcast (never_answer and
+        // known-contact rules must see it).
+        val known = isKnownContact(app, number)
         val ctx = CallContext(
             number = number, ringCount = ringsAfter(System.currentTimeMillis() - started),
             unansweredInARow = AppPreferences(app).getSecretaryUnansweredInARow(),
