@@ -8,6 +8,7 @@
 
 package com.baba.callvault.integrations.secretary
 
+import android.annotation.SuppressLint
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -42,6 +43,7 @@ class SecretaryCallControls : BroadcastReceiver() {
         private const val ACTION_SPEAKER = "ir.hamdabir.secretary.SPEAKER"
         private const val EXTRA_ON = "on"
 
+        @SuppressLint("MissingPermission")   // without POST_NOTIFICATIONS notify throws; runCatching keeps the call going
         internal fun show(context: Context, speaker: Boolean) {
             val nm = context.getSystemService(NotificationManager::class.java) ?: return
             nm.createNotificationChannel(
