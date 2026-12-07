@@ -81,10 +81,11 @@ internal object SecretaryOverlay {
         val takeover = button("من ادامه می‌دهم", 0xFF2E7D32.toInt()) { LiveSecretary.takeover() }
         val speaker = button("بلندگو", 0xFF455A64.toInt()) { LiveSecretary.setSpeaker(!LiveSecretary.ui.value.speaker) }
         val hang = button("قطع", 0xFFC62828.toInt()) { endCall(app); LiveSecretary.hangup() }
+        val decline = button("الان نمی‌توانم", 0xFF6D4C41.toInt()) { LiveSecretary.decline() }.apply { visibility = View.GONE }
         val row = LinearLayout(app).apply {
             orientation = LinearLayout.HORIZONTAL
             val lp = { w: Float -> LinearLayout.LayoutParams(0, px(56), w).apply { marginStart = px(4); marginEnd = px(4) } }
-            addView(speaker, lp(1f)); addView(hang, lp(1f))
+            addView(decline, lp(1f)); addView(speaker, lp(1f)); addView(hang, lp(1f))
         }
         val root = LinearLayout(app).apply {
             orientation = LinearLayout.VERTICAL
@@ -126,6 +127,7 @@ internal object SecretaryOverlay {
                 val calling = s.phase == SecretaryEngine.Phase.CALLING_STAFF
                 title.text = if (calling) "مشتری منتظر شماست! جواب دهید" else "منشی هوشمند پشت خط است"
                 takeover.text = if (calling) "جواب می‌دهم" else "من ادامه می‌دهم"
+                decline.visibility = if (calling) View.VISIBLE else View.GONE
                 (root.background as? GradientDrawable)?.setColor(if (calling) 0xF0B71C1C.toInt() else 0xF0101820.toInt())
                 if (calling) mic.text = "میکروفون تا زدن «جواب می‌دهم» بسته می‌ماند"
                 if (s.phase.finished) {

@@ -30,6 +30,7 @@ class SecretaryEngineTest {
         var ringing = false
         var hungUp = 0
         var missed = 0
+        var holding = false
 
         val engine = SecretaryEngine(
             brain = object : SecretaryEngine.Brain {
@@ -41,6 +42,7 @@ class SecretaryEngineTest {
             mouth = object : SecretaryEngine.Mouth {
                 override fun say(text: String, onDone: (String?) -> Unit) { said += text; pendingDone = onDone }
                 override fun stop() { stops++ }
+                override fun hold(on: Boolean) { holding = on }
             },
             ears = object : SecretaryEngine.Ears {
                 override fun start() { earsOn = true }
@@ -127,8 +129,9 @@ class SecretaryEngineTest {
         r.finishSpeaking()
         assertEquals(Phase.CALLING_STAFF, r.phase)
         assertTrue(r.ringing)
-        r.now = 8_000; r.engine.tick()
+        r.now = 12_000; r.engine.tick()
         assertEquals(c.holdAgainText, r.said.last())            // never a long silence for the caller
+        r.finishSpeaking(); assertTrue(r.holding)               // hold music between sentences
         r.engine.onFinal("من منتظرم")                           // kept for later, not sent while waiting
         assertEquals(1, r.asked.size)
         r.now = 20_000; r.engine.tick()
@@ -198,5 +201,42 @@ class SecretaryEngineTest {
         r.engine.onFinal("سلام")
         r.engine.onFinal("یک سؤال دیگر")             // barge-in by a full sentence: stops and asks again
         assertEquals(listOf("سلام", "یک سؤال دیگر"), r.asked)
+    }
+
+    @Test fun `staff can decline and the secretary takes a message`() {
+        val c = SecretaryEngine.Config("x")
+        val r = Rig(listOf(null))
+        r.engine.start("سلام"); r.finishSpeaking()
+        r.engine.onFinal("سلام")
+        r.engine.staffDeclined()
+        assertFalse(r.ringing)
+        assertEquals(c.noStaffText, r.said.last())
+    }
+
+    @Test fun `outside working hours nobody is rung`() {
+        val r = Rig(listOf(Reply("وصل می‌کنم", "transfer", false)))
+        val e = SecretaryEngine(
+            brain = object : SecretaryEngine.Brain {
+                override fun turn(text: String) = Reply("وصل می‌کنم", "transfer", false)
+                override fun takeover() {}
+                override fun end(outcome: String?, talkSeconds: Int) {}
+            },
+            mouth = object : SecretaryEngine.Mouth {
+                override fun say(text: String, onDone: (String?) -> Unit) { r.said += text; r.pendingDone = onDone }
+                override fun stop() {}
+            },
+            ears = object : SecretaryEngine.Ears { override fun start() {}; override fun stop() {} },
+            config = SecretaryEngine.Config(transferText = "x", staffOnSite = false),
+            post = { it() }, background = { it() }, clock = { 0L }, onState = {},
+            staff = object : SecretaryEngine.Staff {
+                override fun ring(on: Boolean) { if (on) r.ringing = true }
+                override fun endCall() {}
+            },
+        )
+        e.start("سلام"); r.finishSpeaking()
+        e.onFinal("مدیر")
+        r.finishSpeaking()
+        assertFalse(r.ringing)
+        assertEquals(SecretaryEngine.Config("x").noStaffText, r.said.last())
     }
 }

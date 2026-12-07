@@ -164,10 +164,14 @@ internal object LiveSecretary {
         val mouth = object : SecretaryEngine.Mouth {
             override fun say(text: String, onDone: (String?) -> Unit) { ears.agentText(text); voice.say(text, onDone) }
             override fun stop() = voice.stop()
+            override fun hold(on: Boolean) { if (route.inCall) HoldMusic.set(out, on) }
         }
         e = SecretaryEngine(
             brain = brain, mouth = mouth, ears = ears,
-            config = SecretaryEngine.Config(transferText = session.transferText.ifBlank { "شما را به همکارم وصل می‌کنم." }),
+            config = SecretaryEngine.Config(
+                transferText = session.transferText.ifBlank { "شما را به همکارم وصل می‌کنم." },
+                staffOnSite = staffOnSite(app),
+            ),
             post = { loop.execute(it) }, background = { io.execute(it) }, clock = { System.currentTimeMillis() },
             onState = { s -> _ui.value = _ui.value.copy(state = s, running = !s.phase.finished, starting = false) },
             staff = object : SecretaryEngine.Staff {
@@ -205,7 +209,20 @@ internal object LiveSecretary {
         SecretaryCallControls.show(app, on)
     }
 
+    /** «الان نمی‌توانم» on the ringing panel. */
+    fun decline() = loop.execute {
+        SecretaryTiming.handover("the employee declined the staff call: secretary takes a message")
+        engine?.staffDeclined()
+    }
+
     fun hangup() = loop.execute { engine?.hangup(); cleanupSoon() }
+
+    /** Inside the company's working hours (hub phone_setup); unknown hours count as "someone is there". */
+    private fun staffOnSite(app: Context): Boolean {
+        val cfg = SecretaryAutoAnswer.config(AppPreferences(app).getSecretaryProfileCache()) ?: return true
+        val now = java.time.LocalDateTime.now()
+        return cfg.workHours.contains(now.dayOfWeek, now.toLocalTime())
+    }
 
     private fun cleanupSoon() {
         ticker?.cancel(false)
@@ -213,6 +230,7 @@ internal object LiveSecretary {
         // Let the last sentence (transfer / goodbye) finish before the speaker is released.
         loop.schedule(Runnable {
             appContext?.let { StaffAlarm.ring(it, false) }
+            HoldMusic.stop()
             mouthNow?.release(); mouthNow = null
             playback?.close(); playback = null; engine = null
             appContext?.let { muteMic(it, false); SecretaryCallControls.hide(it) }

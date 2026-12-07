@@ -71,6 +71,8 @@ class SecretaryEngine(
     interface Mouth {
         fun say(text: String, onDone: (error: String?) -> Unit)
         fun stop()
+        /** Soft hold music for the caller while the staff is called (Vapi plays hold audio the same way); free, no speech service. */
+        fun hold(on: Boolean) {}
     }
 
     /** Speech-to-text from the customer side; results come back through [onPartial] / [onFinal]. */
@@ -94,12 +96,14 @@ class SecretaryEngine(
         val staffHereText: String = "همکارم پشت خط است، بفرمایید.",
         val noStaffText: String = "همکارم الان در دسترس نیست. لطفاً نام و پیامتان را بگویید تا با شما تماس بگیرد.",
         val messageTakenText: String = "پیامتان ثبت شد. همکارم به‌زودی با شما تماس می‌گیرد. خدانگهدار.",
-        val sorryText: String = "ببخشید، ارتباط مشکل دارد. همکارم به‌زودی با شما تماس می‌گیرد. خدانگهدار.",
+        val sorryText: String = "همکاران ما الان مشغول هستند و در اسرع وقت با شما تماس می‌گیرند. ممنون از تماستان، خدانگهدار.",
         val noInputText: String = "صدایی نمی‌شنوم. همکارم با شما تماس می‌گیرد. خدانگهدار.",
         /** How long the phone rings for the staff before the secretary comes back (Retell's human-detection timeout is 30 s). */
         val staffWaitMs: Long = 20_000,
-        /** The caller hears a hold sentence this often while the staff is called, never a long silence. */
-        val holdRepeatMs: Long = 8_000,
+        /** Between hold music, one reassuring sentence this often (once within the default wait). */
+        val holdRepeatMs: Long = 12_000,
+        /** Inside working hours someone may come; outside them the phone does not ring, the secretary takes a message at once (NextPhone "outside transfer hours"). */
+        val staffOnSite: Boolean = true,
         /** Characters of live (non-final) speech that count as barge-in; 1-2 is often noise. */
         val bargeInChars: Int = 3,
         val silenceMs: Long = 12_000,
@@ -166,6 +170,7 @@ class SecretaryEngine(
         if (state.phase.finished || state.phase == Phase.IDLE) return
         val line = if (state.phase == Phase.CALLING_STAFF) config.staffHereText else config.transferText
         staff.ring(false)
+        mouth.hold(false)
         utterance++
         mouth.stop()
         ears.stop()
@@ -188,6 +193,13 @@ class SecretaryEngine(
         finish(state.outcome ?: if (waiting) "callback" else "hangup")
     }
 
+    /** The employee pressed «الان نمی‌توانم» on the ringing panel: the secretary takes a message now. */
+    fun staffDeclined() {
+        if (state.phase != Phase.CALLING_STAFF) return
+        staff.ring(false)
+        staffMissed()
+    }
+
     /** Speech-to-text stopped working: nobody hears the caller any more, so the staff is called. */
     fun earsFailed(error: String) {
         if (state.phase.finished || state.phase == Phase.IDLE) return
@@ -205,7 +217,7 @@ class SecretaryEngine(
         if (state.phase == Phase.CALLING_STAFF) {
             val now = clock()
             if (now - callingSince >= config.staffWaitMs) { staff.ring(false); staffMissed() }
-            else if (mouthOk && now - lastHoldAt >= config.holdRepeatMs) { lastHoldAt = now; sayOnly(config.holdAgainText) }
+            else if (mouthOk && now - lastHoldAt >= config.holdRepeatMs) { lastHoldAt = now; sayOnly(config.holdAgainText, thenHold = true) }
             return
         }
         if (state.phase != Phase.LISTENING) return
@@ -253,6 +265,7 @@ class SecretaryEngine(
     }
 
     private fun speak(text: String, phase: Phase) {
+        mouth.hold(false)
         val id = ++utterance
         update(state.copy(phase = phase, lines = state.lines + Line(Speaker.AGENT, text)))
         mouth.say(text) { error -> post { spoken(id, error) } }
@@ -291,10 +304,11 @@ class SecretaryEngine(
             else { update(state.copy(phase = Phase.ENDED)); finish("callback"); staff.endCall() }
             return
         }
+        if (!config.staffOnSite) { staffMissed(); return }     // outside working hours nobody is there to ring
         callingSince = clock(); lastHoldAt = callingSince
         update(state.copy(phase = Phase.CALLING_STAFF, partial = ""))
         staff.ring(true)
-        if (sayHold && mouthOk) sayOnly(config.holdText)
+        if (sayHold && mouthOk) sayOnly(config.holdText, thenHold = true) else if (mouthOk) mouth.hold(true)
     }
 
     /** Nobody pressed the button in time. */
@@ -311,16 +325,22 @@ class SecretaryEngine(
     }
 
     /** A sentence that does not move the conversation on (hold messages). */
-    private fun sayOnly(text: String) {
+    private fun sayOnly(text: String, thenHold: Boolean) {
         val id = ++utterance
+        mouth.hold(false)
         update(state.copy(lines = state.lines + Line(Speaker.AGENT, text)))
-        mouth.say(text) { error -> if (error != null) post { if (id == utterance) mouthOk = false } }
+        mouth.say(text) { error -> post {
+            if (id != utterance) return@post
+            if (error != null) mouthOk = false
+            else if (thenHold && state.phase == Phase.CALLING_STAFF) mouth.hold(true)
+        } }
     }
 
     private fun finish(outcome: String) {
         if (finished) return
         finished = true
         staff.ring(false)
+        mouth.hold(false)
         update(state.copy(outcome = outcome))
         val seconds = ((clock() - startedAt) / 1000).toInt().coerceAtLeast(0)
         background { runCatching { brain.end(outcome, seconds) } }
