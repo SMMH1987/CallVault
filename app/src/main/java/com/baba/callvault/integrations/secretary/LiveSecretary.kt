@@ -53,6 +53,8 @@ internal object LiveSecretary {
     @Volatile private var aborted = false
     /** The microphone mute state we found, restored when the secretary lets go of the call. */
     private var micWasMuted: Boolean? = null
+    /** The caller's number for this conversation (null when hidden): decides whether we can promise a call back. */
+    private var callerPhone: String? = null
 
     fun hubClient(context: Context): SecretaryHubClient? {
         val prefs = AppPreferences(context)
@@ -72,6 +74,7 @@ internal object LiveSecretary {
         if (_ui.value.running || _ui.value.starting) return
         val app = context.applicationContext
         appContext = app
+        callerPhone = phone
         aborted = false
         if (answer == null) SecretaryTiming.reset()   // a started-by-hand conversation: fresh diagnostics
         lineUp = if (answer != null) CountDownLatch(1) else null
@@ -168,10 +171,12 @@ internal object LiveSecretary {
         }
         e = SecretaryEngine(
             brain = brain, mouth = mouth, ears = ears,
-            config = SecretaryEngine.Config(
-                transferText = session.transferText.ifBlank { "شما را به همکارم وصل می‌کنم." },
-                staffOnSite = staffOnSite(app),
-            ),
+            config = staffOnSite(app).let { onSite ->
+                SecretaryEngine.CallBack.fill(SecretaryEngine.Config(
+                    transferText = session.transferText.ifBlank { "شما را به همکارم وصل می‌کنم." },
+                    staffOnSite = onSite,
+                ), onSite, phoneKnown = !callerPhone.isNullOrBlank())
+            },
             post = { loop.execute(it) }, background = { io.execute(it) }, clock = { System.currentTimeMillis() },
             onState = { s -> _ui.value = _ui.value.copy(state = s, running = !s.phase.finished, starting = false) },
             staff = object : SecretaryEngine.Staff {

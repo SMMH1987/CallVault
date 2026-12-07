@@ -239,4 +239,13 @@ class SecretaryEngineTest {
         assertFalse(r.ringing)
         assertEquals(SecretaryEngine.Config("x").noStaffText, r.said.last())
     }
+
+    @Test fun `call-back wording never promises what cannot be kept`() {
+        val c = SecretaryEngine.CallBack.fill(SecretaryEngine.Config("x"), onSite = true, phoneKnown = true)
+        assertTrue(c.sorryText.contains(SecretaryEngine.CallBack.IN_HOURS) && !c.sorryText.contains("\$WHEN"))
+        val off = SecretaryEngine.CallBack.fill(SecretaryEngine.Config("x"), onSite = false, phoneKnown = true)
+        assertTrue(off.messageTakenText.contains(SecretaryEngine.CallBack.OFF_HOURS))
+        val hidden = SecretaryEngine.CallBack.fill(SecretaryEngine.Config("x"), onSite = true, phoneKnown = false)
+        assertFalse(hidden.sorryText.contains("ثبت کردم"))      // no number: no "I saved your number"
+    }
 }
