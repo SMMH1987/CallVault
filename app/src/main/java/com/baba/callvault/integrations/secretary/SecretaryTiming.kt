@@ -42,8 +42,39 @@ internal object SecretaryTiming {
     private var errors = JSONArray()
     @Volatile private var handover: String? = null
 
+    // Internet during the call (Siax 7 Dec 2026): how far speech-to-text fell behind, audio dropped, and
+    // how long the speech socket took to open. Shown per call on the dashboard.
+    @Volatile private var behindMax = 0L
+    @Volatile private var droppedMs = 0L
+    @Volatile private var speechConnectMs = -1L
+
     @Synchronized
-    fun reset() { stages = JSONObject(); turns = JSONArray(); errors = JSONArray(); handover = null }
+    fun reset() {
+        stages = JSONObject(); turns = JSONArray(); errors = JSONArray(); handover = null
+        behindMax = 0; droppedMs = 0; speechConnectMs = -1
+    }
+
+    fun behind(ms: Long) { if (ms > behindMax) behindMax = ms }
+    fun dropped(ms: Long) { droppedMs += ms }
+    fun speechConnected(ms: Long) { speechConnectMs = ms }
+
+    /** The call's internet line for the hub: labels and numbers, no host or IP. */
+    fun net(network: String, netId: String, vpn: Boolean): JSONObject = JSONObject()
+        .put("network", network).put("net_id", netId).put("vpn", vpn)
+        .put("behind_max_ms", behindMax).put("dropped_ms", droppedMs)
+        .also { if (speechConnectMs >= 0) it.put("speech_rtt_ms", speechConnectMs) }
+        .put("verdict", when { behindMax > 3_000 || droppedMs > 2_000 -> "slow"; else -> "good" })
+
+    /**
+     * Error texts can carry a host or an IP (OkHttp: "failed to connect to host/1.2.3.4"). They go to
+     * the hub and the dashboard, so both are replaced by a neutral word (Siax 7 Dec 2026: never reveal
+     * system details).
+     */
+    internal fun scrub(text: String): String = text
+        .replace(Regex("(wss?|https?)://\\S+"), "[url]")
+        .replace(Regex("\\b\\d{1,3}(\\.\\d{1,3}){3}(:\\d+)?\\b"), "[addr]")
+        .replace(Regex("\\b[a-zA-Z0-9-]+(\\.[a-zA-Z0-9-]+)*\\.(com|net|org|io|ai|ir|app|dev|cloud|de)(:\\d+)?\\b"), "[host]")
+        .replace(Regex("(?i)soniox|gemini|openrouter"), "service")
 
     /** A call stage, measured from the moment the policy decided to answer. */
     @Synchronized
@@ -55,10 +86,10 @@ internal object SecretaryTiming {
     }
 
     @Synchronized
-    fun error(text: String) { if (errors.length() < 20) errors.put(text.take(300)) }
+    fun error(text: String) { if (errors.length() < 20) errors.put(scrub(text).take(300)) }
 
     /** Why the secretary let go of the call: the button, the model's own "transfer", or an error. */
-    fun handover(reason: String) { if (handover == null) handover = reason.take(300) }
+    fun handover(reason: String) { if (handover == null) handover = scrub(reason).take(300) }
 
     @Synchronized
     fun snapshot(): JSONObject = JSONObject()

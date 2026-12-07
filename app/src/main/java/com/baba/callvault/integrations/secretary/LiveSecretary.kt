@@ -170,7 +170,10 @@ internal object LiveSecretary {
             }
             override fun end(outcome: String?, talkSeconds: Int) =
                 hub.end(session.id, outcome, talkSeconds,
-                    SecretaryTiming.snapshot().apply { e.current.callbackReason?.let { put("callback_reason", it) } })
+                    SecretaryTiming.snapshot().apply {
+                        e.current.callbackReason?.let { put("callback_reason", it) }
+                        appContext?.let { c -> runCatching { NetCheck.network(c) }.getOrNull()?.let { (k, id, vpn) -> put("net", SecretaryTiming.net(k, id, vpn)) } }
+                    })
         }
         // Tell speech-to-text what the secretary is about to say (enable_agent_text_input).
         val mouth = object : SecretaryEngine.Mouth {
@@ -278,6 +281,32 @@ internal object LiveSecretary {
 
     private fun SystemClockSleep(ms: Long) = android.os.SystemClock.sleep(ms)
 
+    /**
+     * After each secretary call (never during it: the test upload would compete with the caller's
+     * voice): measure upload and round trips and send them to the hub, so a slow network shows on the
+     * dashboard next to the call (A56 7 Dec 2026: one Wi-Fi uploaded 9-12 KB/s).
+     */
+    private fun checkInternetLater() {
+        val app = appContext ?: return
+        val url = lastKeys?.sttUrl
+        io.execute {
+            SystemClockSleep(8_000)
+            runCatching {
+                val hub = hubClient(app) ?: return@runCatching
+                hub.netReport(NetCheck.run(app, hub, url).toJson("call"))
+            }.onFailure { AppLogger.w("CV:SecTiming", "internet check failed: ${SecretaryTiming.scrub(it.message.orEmpty())}") }
+        }
+    }
+
+    /** The button «سنجش اینترنت»: same check, shown on the phone and kept on the hub. */
+    fun checkInternetNow(context: Context): NetCheck.Result {
+        val app = context.applicationContext
+        val hub = hubClient(app)
+        val r = NetCheck.run(app, hub, lastKeys?.sttUrl)
+        runCatching { hub?.netReport(r.toJson("manual")) }
+        return r
+    }
+
     private fun cleanupSoon() {
         ticker?.cancel(false)
         ticker = null
@@ -286,6 +315,7 @@ internal object LiveSecretary {
             appContext?.let { StaffAlarm.ring(it, false) }
             HoldMusic.stop()
             saveFixedPhrasesLater()
+            checkInternetLater()
             mouthNow?.release(); mouthNow = null
             playback?.close(); playback = null; engine = null
             appContext?.let { muteMic(it, false); SecretaryCallControls.hide(it) }

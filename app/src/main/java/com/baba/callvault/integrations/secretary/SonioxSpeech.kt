@@ -105,8 +105,10 @@ internal class SonioxEars(
             onError(e.message ?: "audio")
             return
         }
+        val openedAt = android.os.SystemClock.elapsedRealtime()
         socket = Soniox.open(keys.sttUrl, keys.sttKey, object : WebSocketListener() {
             override fun onOpen(webSocket: WebSocket, response: Response) {
+                SecretaryTiming.speechConnected(android.os.SystemClock.elapsedRealtime() - openedAt)
                 // The config MUST be the first frame: anything before it is refused (Soniox 400
                 // "Missing audio format"). Agent text that arrived earlier waits until now.
                 webSocket.send(config().toString())
@@ -205,6 +207,8 @@ internal class SonioxEars(
             val now = android.os.SystemClock.elapsedRealtime()
             if (now - tick >= 1000) {
                 AppLogger.i("CV:SecTiming", "stt audio: read=${readSec}B sent=${sentSec}B queued=${ws.queueSize()}B behind=${behindMs()}ms dropped=${dropped}B/s")
+                SecretaryTiming.behind(behindMs())
+                if (dropped > 0) SecretaryTiming.dropped(dropped * 1000L / STT_RATE)
                 readSec = 0; sentSec = 0; dropped = 0; tick = now
             }
         }

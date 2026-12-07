@@ -60,6 +60,29 @@ internal class SecretaryHubClient(baseUrl: String, private val token: String) {
         request("POST", "/v1/secretary/sessions/$sessionId/end", body.toString())
     }
 
+    /** Posts [bytes] of filler to the hub's upload sink and returns how long it took, in ms (internet check). */
+    fun netProbe(bytes: Int): Long {
+        val payload = ByteArray(bytes)
+        val t0 = android.os.SystemClock.elapsedRealtime()
+        val conn = (URL("$base/v1/secretary/net-probe").openConnection() as HttpURLConnection).apply {
+            requestMethod = "POST"; connectTimeout = 10_000; readTimeout = 30_000; doOutput = true
+            setRequestProperty("Authorization", "Bearer $token")
+            setRequestProperty("Content-Type", "application/octet-stream")
+            setFixedLengthStreamingMode(payload.size)
+        }
+        try {
+            conn.outputStream.use { it.write(payload) }
+            val code = conn.responseCode
+            runCatching { conn.inputStream.use { it.readBytes() } }
+            if (code !in 200..299) throw HubError(code, "")
+            return android.os.SystemClock.elapsedRealtime() - t0
+        } finally { conn.disconnect() }
+    }
+
+    fun netReport(report: JSONObject) {
+        request("POST", "/v1/secretary/net-report", report.toString())
+    }
+
     fun voices(): Pair<String?, List<Voice>> {
         val j = JSONObject(request("GET", "/v1/secretary/voices"))
         val arr = j.optJSONArray("voices")

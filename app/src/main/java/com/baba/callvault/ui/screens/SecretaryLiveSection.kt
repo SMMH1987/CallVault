@@ -154,6 +154,7 @@ internal fun SecretaryLiveSection(preferences: AppPreferences, expanded: Boolean
             else OutlinedButton(modifier = Modifier.fillMaxWidth(), onClick = { askAnswer.launch(Manifest.permission.ANSWER_PHONE_CALLS) }) {
                 Text(stringResource(R.string.secl_auto_answer_allow))
             }
+            InternetCheck(hubReady)
         }
     }
 }
@@ -227,4 +228,46 @@ private fun phaseLabel(p: SecretaryEngine.Phase) = when (p) {
     SecretaryEngine.Phase.CALLING_STAFF -> R.string.secl_phase_calling_staff
     SecretaryEngine.Phase.TRANSFERRED -> R.string.secl_phase_transferred
     SecretaryEngine.Phase.ENDED -> R.string.secl_phase_ended
+}
+
+/**
+ * «سنجش اینترنت»: is this network good enough for the live secretary? Labels only on screen (no
+ * server address or service name); the result is also kept on the hub.
+ */
+@Composable
+private fun InternetCheck(hubReady: Boolean) {
+    val context = LocalContext.current
+    var busy by remember { mutableStateOf(false) }
+    var result by remember { mutableStateOf<com.baba.callvault.integrations.secretary.NetCheck.Result?>(null) }
+    var run by remember { mutableStateOf(0) }
+    LaunchedEffect(run) {
+        if (run == 0) return@LaunchedEffect
+        busy = true
+        result = withContext(Dispatchers.IO) { runCatching { LiveSecretary.checkInternetNow(context) }.getOrNull() }
+        busy = false
+    }
+    Spacer(Modifier.height(8.dp))
+    OutlinedButton(enabled = hubReady && !busy, modifier = Modifier.fillMaxWidth(), onClick = { run++ }) {
+        if (busy) CircularProgressIndicator(Modifier.padding(end = 8.dp).height(16.dp), strokeWidth = 2.dp)
+        Text(stringResource(R.string.secl_net_check))
+    }
+    result?.let { r ->
+        val net = stringResource(when (r.network) {
+            "wifi" -> R.string.secl_net_wifi; "cellular" -> R.string.secl_net_cellular
+            "none" -> R.string.secl_net_none; else -> R.string.secl_net_other })
+        val verdict = stringResource(when (r.verdict) {
+            "good" -> R.string.secl_net_good; "slow" -> R.string.secl_net_slow; else -> R.string.secl_net_bad })
+        val parts = buildList {
+            add(net + (if (r.netId.isNotEmpty()) " (${r.netId})" else ""))
+            if (r.vpn) add(stringResource(R.string.secl_net_vpn))
+            r.upKbps?.let { add(stringResource(R.string.secl_net_up, it)) }
+            r.hubRttMs?.let { add(stringResource(R.string.secl_net_rtt_hub, it)) }
+            r.speechRttMs?.let { add(stringResource(R.string.secl_net_rtt_speech, it)) }
+        }
+        Text(verdict, fontWeight = FontWeight.SemiBold, color = when (r.verdict) {
+            "good" -> MaterialTheme.colorScheme.primary; "slow" -> MaterialTheme.colorScheme.tertiary
+            else -> MaterialTheme.colorScheme.error })
+        Text(parts.joinToString(" · "), style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
 }
