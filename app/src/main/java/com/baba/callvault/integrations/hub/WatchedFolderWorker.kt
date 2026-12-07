@@ -45,7 +45,7 @@ class WatchedFolderWorker(ctx: Context, params: WorkerParameters) : CoroutineWor
 
     override suspend fun doWork(): Result {
         val c = applicationContext
-        val client = Hub.client(c) ?: return Result.success()
+        val client = Hub.client(c) ?: return Result.success().also { AppLogger.i(TAG, "Not connected to a hub; nothing scanned") }
         val began = System.currentTimeMillis()
         val now = began
 
@@ -61,6 +61,7 @@ class WatchedFolderWorker(ctx: Context, params: WorkerParameters) : CoroutineWor
         }.filter { RecordingNameParser.isAudio(it.file.name.orEmpty()) && it.file.lastModified() < now - SETTLE_MS }
             .sortedByDescending { it.file.lastModified() } // newest first: today's calls matter most
 
+        AppLogger.i(TAG, "Scan: ${WatchedFolders.folders(c).size} folder(s), ${candidates.size} settled audio file(s)")
         // 1+2. hash what is new or changed
         val pending = mutableListOf<Pair<Candidate, WatchedFolders.Entry>>()
         for (cand in candidates) {

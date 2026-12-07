@@ -89,7 +89,9 @@ state > "$OUT/hub-state-2.json"
 {
   echo "<details><summary>diagnostics</summary>"; echo '```'
   cat "$OUT/folder.txt"; echo "== hub state"; cat "$OUT/hub-state-2.json"
-  echo "== app lines"; grep -iE "WatchedFolders|HubUpload|HubCallLog" "$OUT/logcat.txt" | tail -40
+  echo "== app lines"; grep -iE "CV:Watched|WatchedFolder|HubUpload|HubCallLog|WM-" "$OUT/logcat.txt" | tail -40
+  echo "== jobs"; adb shell dumpsys jobscheduler 2>/dev/null | grep -iE "callvault" | head -15
+  echo "== folder as the app sees it"; adb shell run-as $PKG ls -l files 2>&1 | head; adb shell ls -ln "$DIR" 2>&1 | head
   echo '```'; echo "</details>"
 } >> "$S"
 adb exec-out screencap -p > "$OUT/screen.png" 2>/dev/null
