@@ -2138,7 +2138,10 @@ private fun UpdatedBannerCard(version: String, onDismiss: () -> Unit) {
             )
             Spacer(Modifier.width(12.dp))
             Text(
-                text = stringResource(R.string.home_updated_banner_text, version),
+                // Test builds keep one version name (2.4.6) and differ only in the build number, so the
+                // number is shown too: «2.4.6 (109)» tells which build is really on the phone.
+                text = stringResource(R.string.home_updated_banner_text,
+                    if (version == com.baba.callvault.BuildConfig.VERSION_NAME) "$version (${com.baba.callvault.BuildConfig.VERSION_CODE})" else version),
                 style = MaterialTheme.typography.bodyMedium,
                 fontWeight = FontWeight.Medium,
                 color = MaterialTheme.colorScheme.onSurface,
