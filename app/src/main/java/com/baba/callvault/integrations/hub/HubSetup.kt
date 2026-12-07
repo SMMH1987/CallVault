@@ -73,7 +73,11 @@ object HubSetup {
             }
             try {
                 if (conn.responseCode != 200) throw IOException("HTTP ${conn.responseCode}")
-                apply(prefs, JSONObject(conn.inputStream.bufferedReader().use { it.readText() }))
+                val setup = JSONObject(conn.inputStream.bufferedReader().use { it.readText() })
+                apply(prefs, setup)
+                // Watched folders of past recordings: network and scan interval come from the company.
+                WatchedFolders.applySetup(context, setup.optString("import_network").ifBlank { null },
+                    setup.optInt("import_scan_hours", 0).takeIf { it > 0 })
             } finally {
                 conn.disconnect()
             }

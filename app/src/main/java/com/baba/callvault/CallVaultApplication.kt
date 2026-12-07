@@ -146,6 +146,7 @@ class CallVaultApplication : Application() {
             RemoteConfig.load(applicationContext)
             RemoteConfigWorker.schedule(applicationContext)
             com.baba.callvault.integrations.hub.HubCallLogWorker.schedule(applicationContext)
+            com.baba.callvault.integrations.hub.WatchedFolders.schedule(applicationContext)
             com.baba.callvault.integrations.sms.SmsGateway.apply(applicationContext)
             RemoteConfigWorker.fetchNow(applicationContext)
         }.onFailure { AppLogger.w(TAG, "Remote config start failed: ${it.message}") }

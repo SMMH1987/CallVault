@@ -64,14 +64,19 @@ internal class HubClient(baseUrl: String, private val token: String) {
 
     sealed interface UploadResult {
         data object Stored : UploadResult
+        /** The company already has this exact content (same SHA-256), on call [callId]. */
+        data class Duplicate(val callId: String) : UploadResult
+        /** This call already has another recording (e.g. Hamdabir's own); the import is not kept. */
+        data object ExistsOther : UploadResult
         data class Retry(val reason: String) : UploadResult
         data class Rejected(val reason: String) : UploadResult
     }
 
     /** PUT /v1/calls/{id}/recording with the raw audio. The hub refuses it if [sha256] does not match. */
     fun uploadRecording(callId: String, fileName: String, mime: String, channels: Int, sha256: String,
-                        size: Long, audio: InputStream): UploadResult {
-        val q = "filename=" + URLEncoder.encode(asciiName(fileName), "UTF-8") + "&channels=" + channels + "&sha256=" + sha256
+                        size: Long, audio: InputStream, source: String = "app"): UploadResult {
+        val q = "filename=" + URLEncoder.encode(asciiName(fileName), "UTF-8") + "&channels=" + channels +
+            "&sha256=" + sha256 + "&source=" + source
         val conn = try {
             open("/v1/calls/$callId/recording?$q", "PUT").apply {
                 doOutput = true
@@ -86,7 +91,11 @@ internal class HubClient(baseUrl: String, private val token: String) {
             val code = conn.responseCode
             val text = readBody(conn)
             when {
-                code in 200..299 -> UploadResult.Stored
+                code in 200..299 -> when (runCatching { JSONObject(text).optString("status") }.getOrNull()) {
+                    "duplicate" -> UploadResult.Duplicate(JSONObject(text).optString("call"))
+                    "exists_other" -> UploadResult.ExistsOther
+                    else -> UploadResult.Stored
+                }
                 code == 401 || code == 404 || code == 409 || code == 413 -> UploadResult.Rejected("HTTP $code $text")
                 else -> UploadResult.Retry("HTTP $code $text")   // 422 sha mismatch: upload again
             }
@@ -95,6 +104,18 @@ internal class HubClient(baseUrl: String, private val token: String) {
         } finally {
             conn.disconnect()
         }
+    }
+
+    /**
+     * POST /v1/recordings/known: which of these file contents (SHA-256) the company already holds.
+     * Asked before a past recording is sent, so a known file costs no data and no transcription.
+     */
+    fun knownRecordings(sha256: Collection<String>): Map<String, String> {
+        if (sha256.isEmpty()) return emptyMap()
+        val body = JSONObject().put("sha256", JSONArray(sha256.toList()))
+        val known = JSONObject(request("POST", "/v1/recordings/known", body.toString().toByteArray(Charsets.UTF_8),
+            "application/json")).getJSONObject("known")
+        return known.keys().asSequence().associateWith { known.getString(it) }
     }
 
     /** GET /v1/calls/{id}: transcript turns, structured summary, recording state. */

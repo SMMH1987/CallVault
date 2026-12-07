@@ -40,6 +40,15 @@
                 <action android:name="com.baba.callvault.debug.SMS_E2E" />
             </intent-filter>
         </receiver>
+        <!-- Watched-folder import test: point at a test hub and watch a plain folder. Debug only. -->
+        <receiver
+            android:name="com.baba.callvault.debug.WatchedE2eReceiver"
+            android:exported="true"
+            tools:ignore="ExportedReceiver">
+            <intent-filter>
+                <action android:name="com.baba.callvault.debug.WATCHED_E2E" />
+            </intent-filter>
+        </receiver>
     </application>
 
 </manifest>
