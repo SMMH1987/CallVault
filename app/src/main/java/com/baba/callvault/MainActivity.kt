@@ -103,10 +103,15 @@ class MainActivity : AppCompatActivity() {
         // once so it opens in the chosen language. Guarded so it can never loop.
         if (android.os.Build.VERSION.SDK_INT >= 33 && !localeRecreated) {
             val want = getSystemService(android.app.LocaleManager::class.java).applicationLocales
-            if (!want.isEmpty && resources.configuration.locales[0].language != want[0].language) {
+            val compat = androidx.appcompat.app.AppCompatDelegate.getApplicationLocales()
+            val shown = resources.configuration.locales[0].language
+            if (!want.isEmpty && (shown != want[0].language || compat.isEmpty)) {
                 localeRecreated = true
-                recreate()
-                return
+                // Hand the language to AppCompat from inside an Activity: that is where AppCompat applies it
+                // and rebuilds open screens (A56 7 Dec: the setup screen stayed English on first launch).
+                androidx.appcompat.app.AppCompatDelegate.setApplicationLocales(
+                    androidx.core.os.LocaleListCompat.forLanguageTags(want.toLanguageTags()))
+                if (shown != want[0].language) { recreate(); return }
             }
         }
         // The QR scanner is a Google Play module downloaded on first use; ask for it now so it is ready
