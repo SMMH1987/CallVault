@@ -8,9 +8,13 @@
 #   D  modified just now (maybe still recording)        -> NOT sent until it settles
 #   notes.txt                                           -> ignored
 # A second scan sends nothing new. Writes emulator-report/summary.md. Exit 1 on failure.
+# The upload name is ASCII-only (spaces become "_"), so the checks below look for "_" forms.
 set -u
 OUT=emulator-report; mkdir -p "$OUT"; S="$OUT/summary.md"; FAILS=0
-PKG=ir.hamdabir.app; DIR=/sdcard/Android/data/$PKG/files/WatchedE2E
+PKG=ir.hamdabir.app; DIR=files/WatchedE2E; TMP=/data/local/tmp/watched
+# shell may not write /sdcard/Android/data/<pkg> (Permission denied on API 30 and 34): push to
+# /data/local/tmp, then copy into the app's internal files with run-as (debug build).
+put() { adb push "$1" "$TMP/x" > /dev/null && adb shell chmod 644 "$TMP/x" && adb shell "run-as $PKG cp $TMP/x \"$DIR/$2\""; }
 ok() { echo "✅ $1" >> "$S"; }
 bad() { echo "❌ $1" >> "$S"; FAILS=$((FAILS+1)); }
 state() { curl -fsS http://127.0.0.1:8766/_state; }
@@ -32,19 +36,19 @@ adb shell monkey -p $PKG -c android.intent.category.LAUNCHER 1 > /dev/null 2>&1;
 R=$(adb shell "am broadcast -n $PKG/com.baba.callvault.debug.WatchedE2eReceiver -a com.baba.callvault.debug.WATCHED_E2E --es url http://10.0.2.2:8766 --es key hdv_e2e_test --es dir WatchedE2E" | tr -d '\r')
 echo "broadcast: \`$(echo "$R" | tail -1)\`" >> "$S"
 
-adb shell mkdir -p "$DIR"
-adb push "$W/A.m4a" "$DIR/Call recording 09121234567_241205_143012.m4a" > /dev/null
-adb push "$W/A.m4a" "$DIR/renamed copy_241205_143012.m4a" > /dev/null
-adb push "$W/B.m4a" "$DIR/Call recording Ali Rezaei_241206_101500.m4a" > /dev/null
-adb push "$W/C.m4a" "$DIR/Call recording 09350000000_241207_090000.m4a" > /dev/null
-adb push "$W/D.m4a" "$DIR/Call recording 09120000000_241208_120000.m4a" > /dev/null
-echo "not audio" > "$W/notes.txt"; adb push "$W/notes.txt" "$DIR/notes.txt" > /dev/null
+adb shell mkdir -p $TMP; adb shell chmod 777 $TMP; adb shell run-as $PKG mkdir -p "$DIR"
+put "$W/A.m4a" "Call recording 09121234567_241205_143012.m4a"
+put "$W/A.m4a" "renamed copy_241205_143012.m4a"
+put "$W/B.m4a" "Call recording Ali Rezaei_241206_101500.m4a"
+put "$W/C.m4a" "Call recording 09350000000_241207_090000.m4a"
+put "$W/D.m4a" "Call recording 09120000000_241208_120000.m4a"
+echo "not audio" > "$W/notes.txt"; put "$W/notes.txt" "notes.txt"
 # old files: as they would be in a real recorder folder; D keeps "now" (may still be recording)
 for n in "Call recording 09121234567_241205_143012.m4a" "renamed copy_241205_143012.m4a" \
          "Call recording Ali Rezaei_241206_101500.m4a" "Call recording 09350000000_241207_090000.m4a" notes.txt; do
-  adb shell "touch -m -d '2024-12-07 10:00:00' \"$DIR/$n\""
+  adb shell "run-as $PKG touch -m -d '2024-12-07 10:00:00' \"$DIR/$n\""
 done
-adb shell ls -l "$DIR" > "$OUT/folder.txt" 2>&1
+adb shell run-as $PKG ls -l "$DIR" > "$OUT/folder.txt" 2>&1
 
 scan() { adb shell "am broadcast -n $PKG/com.baba.callvault.debug.WatchedE2eReceiver -a com.baba.callvault.debug.WATCHED_E2E --es action scan" > /dev/null; }
 scan
@@ -52,9 +56,9 @@ for i in $(seq 1 60); do [ "$(count uploads)" -ge 2 ] && break; sleep 3; done
 sleep 10; state > "$OUT/hub-state-1.json"; ST=$(cat "$OUT/hub-state-1.json")
 
 [ "$(count uploads)" = 2 ] && ok "first scan sent exactly 2 files (A and B)" || bad "first scan sent $(count uploads) files, expected 2"
-echo "$ST" | grep -q "Call recording 09121234567" && ok "A was sent" || bad "A was not sent"
-echo "$ST" | grep -q "Ali Rezaei" && ok "B (contact name in the file name) was sent" || bad "B was not sent"
-echo "$ST" | grep -q "renamed copy" && bad "the renamed copy of A was sent" || ok "renamed copy of A was NOT sent (same content)"
+echo "$ST" | grep -q "09121234567_241205_143012" && ok "A was sent" || bad "A was not sent"
+echo "$ST" | grep -q "Ali_Rezaei_241206" && ok "B (contact name in the file name) was sent" || bad "B was not sent"
+echo "$ST" | grep -q "renamed_copy" && bad "the renamed copy of A was sent" || ok "renamed copy of A was NOT sent (same content)"
 echo "$ST" | grep -q "09350000000" && bad "C (already in the company) was sent" || ok "C, already sent by another phone, was NOT sent"
 echo "$ST" | grep -q "09120000000" && bad "D (just modified) was sent while it may still be recording" || ok "D (modified just now) waited"
 echo "$ST" | grep -q "notes.txt" && bad "a non-audio file was sent" || ok "notes.txt ignored"
@@ -79,7 +83,7 @@ KB=$(state | python3 -c 'import json,sys; print(len(json.load(sys.stdin)["known_
 [ "$KB" = "$KA" ] && ok "second scan re-hashed nothing (ledger)" || echo "ℹ️ second scan asked about $((KB-KA)) hashes" >> "$S"
 
 # D settles: now it is sent
-adb shell "touch -m -d '2024-12-08 12:30:00' \"$DIR/Call recording 09120000000_241208_120000.m4a\""
+adb shell "run-as $PKG touch -m -d '2024-12-08 12:30:00' \"$DIR/Call recording 09120000000_241208_120000.m4a\""
 scan
 for i in $(seq 1 30); do [ "$(count uploads)" -ge 3 ] && break; sleep 3; done
 [ "$(count uploads)" = 3 ] && ok "D was sent once it had settled" || bad "after settling, uploads = $(count uploads), expected 3"
@@ -88,7 +92,9 @@ state > "$OUT/hub-state-2.json"
 {
   echo "<details><summary>diagnostics</summary>"; echo '```'
   cat "$OUT/folder.txt"; echo "== hub state"; cat "$OUT/hub-state-2.json"
-  echo "== app lines"; grep -iE "WatchedFolders|HubUpload|HubCallLog" "$OUT/logcat.txt" | tail -40
+  echo "== app lines"; grep -iE "CV:Watched|WatchedFolder|HubUpload|HubCallLog|WM-" "$OUT/logcat.txt" | tail -40
+  echo "== jobs"; adb shell dumpsys jobscheduler 2>/dev/null | grep -iE "callvault" | head -15
+  echo "== folder as the app sees it"; cat "$OUT/folder.txt"
   echo '```'; echo "</details>"
 } >> "$S"
 adb exec-out screencap -p > "$OUT/screen.png" 2>/dev/null
