@@ -71,6 +71,8 @@ internal class SonioxEars(
     @Volatile private var sentSamples = 0L
     private val sentAt = ArrayDeque<LongArray>()
     @Volatile private var lastEndMs = -1L
+    private val pendingAgent = ArrayList<String>()
+    @Volatile private var configSent = false
 
     /**
      * The real speech-to-text lag for a word: now minus the moment the audio holding its end
@@ -87,19 +89,27 @@ internal class SonioxEars(
             capture.open()
         } catch (e: Exception) {
             running.set(false)
+            AppLogger.w("CV:SecTiming", "stt capture open failed: ${e.message}")
             onError(e.message ?: "audio")
             return
         }
         socket = Soniox.open(keys.sttUrl, keys.sttKey, object : WebSocketListener() {
             override fun onOpen(webSocket: WebSocket, response: Response) {
+                // The config MUST be the first frame: anything before it is refused (Soniox 400
+                // "Missing audio format"). Agent text that arrived earlier waits until now.
                 webSocket.send(config().toString())
+                val held = synchronized(pendingAgent) { configSent = true; pendingAgent.toList().also { pendingAgent.clear() } }
+                held.forEach { webSocket.send(it) }
                 Thread({ pump(webSocket) }, "secretary-stt").start()
             }
 
             override fun onMessage(webSocket: WebSocket, text: String) = handle(text)
 
             override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
-                if (running.get()) onError("STT: ${t.message ?: response?.code}")
+                if (running.get()) {
+                    AppLogger.w("CV:SecTiming", "stt socket failed: ${t.message ?: response?.code}")
+                    onError("STT: ${t.message ?: response?.code}")
+                }
             }
         })
     }
@@ -124,8 +134,12 @@ internal class SonioxEars(
      * answers after it ("بله", "نه") are recognised better and its own voice is filtered if it leaks in.
      */
     fun agentText(text: String) {
+        val msg = JSONObject().put("type", "agent_text").put("text", text).put("end_of_segment", true).toString()
+        synchronized(pendingAgent) {
+            if (!configSent) { pendingAgent.add(msg); return }   // the greeting is spoken before the STT socket is open
+        }
         val ws = socket ?: return
-        runCatching { ws.send(JSONObject().put("type", "agent_text").put("text", text).put("end_of_segment", true).toString()) }
+        runCatching { ws.send(msg) }
     }
 
     /**
@@ -171,7 +185,10 @@ internal class SonioxEars(
 
     internal fun handle(text: String) {
         val m = runCatching { JSONObject(text) }.getOrNull() ?: return
-        if (m.has("error_code")) { onError("STT: " + m.optString("error_message")); return }
+        if (m.has("error_code")) {
+            AppLogger.w("CV:SecTiming", "stt error ${m.optInt("error_code")}: ${m.optString("error_message")}")
+            onError("STT: " + m.optString("error_message")); return
+        }
         val tokens = m.optJSONArray("tokens") ?: return
         val live = StringBuilder()
         var end = false
