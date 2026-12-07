@@ -105,7 +105,7 @@ class WatchedFolderWorker(ctx: Context, params: WorkerParameters) : CoroutineWor
         return Result.success()
     }
 
-    private fun send(client: HubClient, cand: Candidate, entry: WatchedFolders.Entry): WatchedFolders.State {
+    private suspend fun send(client: HubClient, cand: Candidate, entry: WatchedFolders.Entry): WatchedFolders.State {
         val c = applicationContext
         val name = cand.file.name.orEmpty()
         val parsed = RecordingNameParser.parse(name) ?: return WatchedFolders.State.NO_DATE
