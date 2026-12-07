@@ -207,7 +207,11 @@ internal object LiveSecretary {
         SecretaryTiming.stage("audio_wired")
         _ui.value = _ui.value.copy(starting = false, running = true)
         e.start(session.say)
-        ticker = loop.scheduleWithFixedDelay({ e.tick(); if (e.current.phase.finished) cleanupSoon() }, 1, 1, TimeUnit.SECONDS)
+        ticker = loop.scheduleWithFixedDelay({
+            e.tick()
+            runCatching { voice.keepFresh() }          // the next sentence never waits for a handshake
+            if (e.current.phase.finished) cleanupSoon()
+        }, 1, 1, TimeUnit.SECONDS)
     }
 
     /** «من ادامه می‌دهم» / «جواب می‌دهم»: the secretary says one sentence, then the microphone opens. Only this opens it. */

@@ -266,6 +266,8 @@ internal class SonioxEars(
  * audio arrives as base64 PCM chunks and goes straight to [playback].
  */
 private const val SPARE_MAX_AGE_MS = 15_000L
+/** A new waiting socket is opened this long before the old one would be thrown away. */
+private const val SPARE_RENEW_EARLY_MS = 4_000L
 private const val MAX_QUEUED_MS = 2_000L
 /** Speech-to-text sample rate: 8 kHz, the telephone band (ITU-T G.711). */
 private const val STT_RATE = 8_000
@@ -321,6 +323,21 @@ internal class SonioxMouth(
         if (old != null && old.fresh()) return
         old?.ws?.cancel()
         spare = runCatching { Spare() }.getOrNull()
+    }
+
+    /**
+     * Called every second during the call: replaces the waiting socket a few seconds BEFORE it ages out,
+     * so the next sentence always finds an open one (v109 call 7 Dec 21:21: two of four slow first-audio
+     * turns, 1.6-2.1 s instead of 0.5 s, had a spare older than 15 s that had been thrown away).
+     */
+    fun keepFresh() {
+        val s = spare
+        if (s == null || s.failed) { prewarm(); return }
+        if (s.target == null && android.os.SystemClock.elapsedRealtime() - s.born > SPARE_MAX_AGE_MS - SPARE_RENEW_EARLY_MS) {
+            val next = runCatching { Spare() }.getOrNull() ?: return
+            spare = next
+            s.ws.cancel()
+        }
     }
 
     /**
