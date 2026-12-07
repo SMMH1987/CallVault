@@ -125,10 +125,19 @@ internal object SecretaryOverlay {
                 speaker.text = if (ui.speaker) "پخش روی گوشی" else "پخش روی بلندگو"
                 LiveSecretary.friendly(ui.error ?: s.error)?.let { mic.text = it }
                 val calling = s.phase == SecretaryEngine.Phase.CALLING_STAFF
-                title.text = if (calling) "مشتری منتظر شماست! جواب دهید" else "منشی هوشمند پشت خط است"
-                takeover.text = if (calling) "جواب می‌دهم" else "من ادامه می‌دهم"
+                val wanted = s.staffWanted && !calling && !s.phase.finished
+                title.text = when {
+                    calling -> "مشتری منتظر شماست! جواب دهید"
+                    wanted -> "مشتری همکار خواست؛ منشی پیغام می‌گیرد"
+                    else -> "منشی هوشمند پشت خط است"
+                }
+                takeover.text = if (calling || wanted) "جواب می‌دهم" else "من ادامه می‌دهم"
                 decline.visibility = if (calling) View.VISIBLE else View.GONE
-                (root.background as? GradientDrawable)?.setColor(if (calling) 0xF0B71C1C.toInt() else 0xF0101820.toInt())
+                (root.background as? GradientDrawable)?.setColor(when {
+                    calling -> 0xF0B71C1C.toInt()                 // red: someone must come
+                    wanted -> 0xF0E65100.toInt()                  // amber: quiet offer, the secretary carries on
+                    else -> 0xF0101820.toInt()
+                })
                 if (calling) mic.text = "میکروفون تا زدن «جواب می‌دهم» بسته می‌ماند"
                 if (s.phase.finished) {
                     takeover.isEnabled = false

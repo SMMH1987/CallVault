@@ -185,6 +185,7 @@ internal object LiveSecretary {
                     StaffAlarm.ring(app, on)
                 }
                 override fun endCall() { if (route.inCall) SecretaryOverlay.endCall(app) }
+                override fun nudge() { if (route.inCall) StaffAlarm.nudge(app) }
             },
         )
         engine = e

@@ -237,6 +237,7 @@ class SecretaryEngineTest {
         e.onFinal("مدیر")
         r.finishSpeaking()
         assertFalse(r.ringing)
+        assertTrue(e.current.staffWanted)                       // the panel still offers «جواب می‌دهم», quietly
         assertEquals(SecretaryEngine.Config("x").noStaffText, r.said.last())
     }
 

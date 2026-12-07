@@ -54,6 +54,8 @@ class SecretaryEngine(
         val partial: String = "",
         val outcome: String? = null,
         val error: String? = null,
+        /** The caller asked for a person (or the secretary could not go on): the panel offers «جواب می‌دهم» from now on. */
+        val staffWanted: Boolean = false,
     )
 
     data class Reply(val say: String, val action: String, val orderComplete: Boolean)
@@ -85,6 +87,8 @@ class SecretaryEngine(
     interface Staff {
         fun ring(on: Boolean)
         fun endCall()
+        /** One short, silent buzz: someone is wanted, but nobody is called over (outside working hours). */
+        fun nudge() {}
         object NONE : Staff { override fun ring(on: Boolean) {}; override fun endCall() {} }
     }
 
@@ -346,9 +350,15 @@ class SecretaryEngine(
             else { update(state.copy(phase = Phase.ENDED)); finish("callback"); staff.endCall() }
             return
         }
-        if (!config.staffOnSite) { staffMissed(); return }     // outside working hours nobody is there to ring
+        if (!config.staffOnSite) {
+            // Outside working hours: no alarm and no hand-over; the secretary takes the message while the
+            // panel quietly offers «جواب می‌دهم» to anyone who happens to be there (like Google Take a Message).
+            update(state.copy(staffWanted = true))
+            staff.nudge()
+            staffMissed(); return
+        }
         callingSince = clock(); lastHoldAt = callingSince
-        update(state.copy(phase = Phase.CALLING_STAFF, partial = ""))
+        update(state.copy(phase = Phase.CALLING_STAFF, partial = "", staffWanted = true))
         staff.ring(true)
         if (sayHold && mouthOk) sayOnly(config.holdText, thenHold = true) else if (mouthOk) mouth.hold(true)
     }

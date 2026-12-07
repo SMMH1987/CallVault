@@ -56,6 +56,16 @@ internal object StaffAlarm {
         AppLogger.i(TAG, "staff called to the phone")
     }
 
+    /** A single 300 ms buzz, no sound. */
+    fun nudge(context: Context) {
+        runCatching {
+            val v = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S)
+                context.getSystemService(VibratorManager::class.java)?.defaultVibrator
+            else @Suppress("DEPRECATION") context.getSystemService(Vibrator::class.java)
+            v?.vibrate(VibrationEffect.createOneShot(300, VibrationEffect.DEFAULT_AMPLITUDE))
+        }.onFailure { AppLogger.w(TAG, "nudge: ${it.message}") }
+    }
+
     @Synchronized
     private fun stop() {
         runCatching { tone?.stop() }
