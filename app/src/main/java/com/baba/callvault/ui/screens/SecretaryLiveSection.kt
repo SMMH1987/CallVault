@@ -86,7 +86,8 @@ internal fun SecretaryLiveSection(preferences: AppPreferences, expanded: Boolean
     fun startNow() = LiveSecretary.start(context, route, voice.ifBlank { null })
     val askMic = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok -> if (ok) startNow() }
 
-    SettingsSection(title = stringResource(R.string.secl_title), expanded = expanded, onToggle = onToggle) {
+    SettingsSection(title = stringResource(R.string.secl_title), expanded = expanded, onToggle = onToggle,
+        help = stringResource(R.string.secl_help)) {
         if (ui.running || ui.starting || ui.state.lines.isNotEmpty()) {
             LiveConversation(ui)
             return@SettingsSection
