@@ -91,11 +91,11 @@ internal object SecretaryTiming {
     /** Why the secretary let go of the call: the button, the model's own "transfer", or an error. */
     fun handover(reason: String) { if (handover == null) handover = scrub(reason).take(300) }
 
-    @Synchronized
     /** Version of the hub's secretary playbook this call ran on, so a bad call points at the rules it used. */
     @Volatile private var playbook: String? = null
     fun playbook(version: String) { playbook = version.ifBlank { null }; AppLogger.i(TAG, "playbook ${version.ifBlank { "(none: built-in texts)" }}") }
 
+    @Synchronized
     fun snapshot(): JSONObject = JSONObject()
         .put("stages_ms", stages).put("turns", turns).put("errors", errors)
         .put("handover", handover ?: JSONObject.NULL)
