@@ -20,13 +20,13 @@ class SecretaryJournalTest {
         SecretaryJournal.record("CV:HubUpload", "not a secretary line")
         assertNull(SecretaryJournal.readForReport())
 
-        SecretaryJournal.record("CV:SecAuto", "ringing, answer in 15000 ms")
+        SecretaryJournal.write("ringing, answer in 15000 ms")
         assertTrue(SecretaryJournal.readForReport()!!.contains("answer in 15000 ms"))
         assertTrue(SecretaryJournal.wants("CV:SecTiming") && SecretaryJournal.wants("CV:StaffAlarm"))
         assertFalse(SecretaryJournal.wants("CV:RecorderServer"))
 
         val line = "x".repeat(1023)
-        repeat((SecretaryJournal.MAX_BYTES / 1024).toInt() + 5) { SecretaryJournal.record("CV:SecTiming", line) }
+        repeat((SecretaryJournal.MAX_BYTES / 1024).toInt() + 5) { SecretaryJournal.write(line) }
         assertTrue(File(dir, "secretary-journal.log.1").exists())
         assertTrue(f.length() < SecretaryJournal.MAX_BYTES)
 

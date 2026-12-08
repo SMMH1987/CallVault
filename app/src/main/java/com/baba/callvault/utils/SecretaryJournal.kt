@@ -10,6 +10,7 @@ package com.baba.callvault.utils
 
 import android.content.Context
 import java.io.File
+import java.util.concurrent.Executors
 
 /**
  * Always-on journal of the voice secretary's own log lines (tags CV:Sec*, CV:StaffAlarm).
@@ -41,9 +42,16 @@ object SecretaryJournal {
 
     fun wants(tag: String): Boolean = TAGS.any { tag.startsWith(it) }
 
-    @Synchronized
+    /** Lines come from the audio and call threads: the disk write happens on one background thread. */
+    private val writer = Executors.newSingleThreadExecutor { r -> Thread(r, "secretary-journal").apply { isDaemon = true } }
+
     fun record(tag: String, line: String) {
-        if (!wants(tag)) return
+        if (!wants(tag) || file == null) return
+        runCatching { writer.execute { write(line) } }
+    }
+
+    @Synchronized
+    internal fun write(line: String) {
         val f = file ?: return
         runCatching {
             if (bytes >= MAX_BYTES) {
