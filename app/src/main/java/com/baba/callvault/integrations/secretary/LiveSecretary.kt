@@ -158,10 +158,13 @@ internal object LiveSecretary {
             onPartial = { t -> loop.execute { e.onPartial(t) } },
             onFinal = { t -> loop.execute { e.onFinal(t) } },
             onError = { msg -> loop.execute { _ui.value = _ui.value.copy(error = msg); e.earsFailed(msg) } })
+        ears.unsureBelow = (session.timers["unsure_below_pct"] ?: 0L).coerceIn(0L, 95L) / 100.0
         val brain = object : SecretaryEngine.Brain {
             override fun turn(text: String): SecretaryEngine.Reply {
                 val t0 = android.os.SystemClock.elapsedRealtime()
-                return hub.turn(session.id, text).also {
+                val unsure = ears.lastUnsure.filter { it in text }
+                if (unsure.isNotEmpty()) AppLogger.i("CV:SecTiming", "stt unsure words: ${unsure.size}")
+                return hub.turn(session.id, text, unsure).also {
                     SecretaryTiming.hub(android.os.SystemClock.elapsedRealtime() - t0)
                     if (it.action == "transfer") SecretaryTiming.handover("the model asked for a colleague (staff called)")
                 }

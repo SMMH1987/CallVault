@@ -45,8 +45,10 @@ internal class SecretaryHubClient(baseUrl: String, private val token: String) {
         return parseSession(JSONObject(request("POST", "/v1/secretary/sessions", body.toString())))
     }
 
-    fun turn(sessionId: String, text: String): SecretaryEngine.Reply {
-        val j = JSONObject(request("POST", "/v1/secretary/sessions/$sessionId/turn", JSONObject().put("text", text).toString()))
+    fun turn(sessionId: String, text: String, unsure: List<String> = emptyList()): SecretaryEngine.Reply {
+        val body = JSONObject().put("text", text)
+        if (unsure.isNotEmpty()) body.put("unsure", org.json.JSONArray(unsure.take(20)))
+        val j = JSONObject(request("POST", "/v1/secretary/sessions/$sessionId/turn", body.toString()))
         return SecretaryEngine.Reply(j.optString("say"), j.optString("action", "transfer"), j.optBoolean("order_complete"),
             listenExtraMs = j.optJSONObject("listen")?.optLong("extra_ms") ?: 0L)
     }
