@@ -18,7 +18,7 @@ import java.util.zip.GZIPInputStream
 import java.util.zip.GZIPOutputStream
 
 /**
- * Always-on journal of the voice secretary's own log lines (tags CV:Sec*, CV:StaffAlarm).
+ * Always-on journal of the voice secretary's own log lines (tags CV:Sec*, CV:StaffAlarm) and call detection.
  *
  * Why: on the A56 (8 Dec 2026) a call opened its secretary session 38 s after the ring instead of
  * 16-17 s and the secretary never spoke, but logcat had already been overwritten (about an hour of
@@ -37,7 +37,9 @@ object SecretaryJournal {
 
     const val KEEP_DAYS = 30
     const val MAX_TOTAL_BYTES = 30L * 1024 * 1024
-    private val TAGS = listOf("CV:Sec", "CV:StaffAlarm")
+    // Call detection too: a session that opens late (A56 8 Dec: 38 s after the ring) may start before any
+    // secretary line, in the phone-state receiver or the call monitor.
+    private val TAGS = listOf("CV:Sec", "CV:StaffAlarm", "CV:PhoneStateReceiver", "CV:CallMonitorService")
 
     @Volatile private var dir: File? = null
     @Volatile private var today: String = ""

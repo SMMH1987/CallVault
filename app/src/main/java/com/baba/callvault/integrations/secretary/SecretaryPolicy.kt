@@ -32,10 +32,10 @@ data class WorkHours(val days: Set<DayOfWeek>, val start: LocalTime, val end: Lo
         day in days && (if (start <= end) time >= start && time < end else time >= start || time < end)
 
     companion object {
-        /** Default working week: Saturday to Wednesday, 09:00-18:00; each company sets its own. */
+        /** Default working week: Saturday to Wednesday, 08:00-17:00, the same as the hub's default; each company sets its own. */
         val DEFAULT = WorkHours(
             setOf(DayOfWeek.SATURDAY, DayOfWeek.SUNDAY, DayOfWeek.MONDAY, DayOfWeek.TUESDAY, DayOfWeek.WEDNESDAY),
-            LocalTime.of(9, 0), LocalTime.of(18, 0)
+            LocalTime.of(8, 0), LocalTime.of(17, 0)
         )
     }
 }

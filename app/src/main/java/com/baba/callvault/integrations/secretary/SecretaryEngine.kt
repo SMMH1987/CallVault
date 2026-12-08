@@ -121,20 +121,23 @@ class SecretaryEngine(
          * («ممنون که پشت خط ماندید») or nobody was rung at all (off hours); [phoneKnown] whether we may
          * say «شماره‌تان را ثبت کردم» or must ask for the number.
          */
-        fun fill(c: Config, inHours: Boolean, ringStaff: Boolean, phoneKnown: Boolean): Config {
-            val w = if (inHours) IN_HOURS else OFF_HOURS
+        fun fill(c: Config, inHours: Boolean, ringStaff: Boolean, phoneKnown: Boolean,
+                 texts: Map<String, String> = emptyMap()): Config {
+            /** The hub's playbook sentence for [key] (in the company's tone), else the built-in one. */
+            fun t(key: String, fallback: String) = texts[key]?.takeIf { it.isNotBlank() } ?: fallback
+            val w = if (inHours) t("when_in_hours", IN_HOURS) else t("when_off_hours", OFF_HOURS)
             val waited = ringStaff
             val noStaff = when {
                 waited && phoneKnown -> c.noStaffText
-                waited -> NO_STAFF_HIDDEN
-                phoneKnown -> OFF_NO_STAFF
-                else -> OFF_NO_STAFF_HIDDEN
+                waited -> t("no_staff_hidden", NO_STAFF_HIDDEN)
+                phoneKnown -> t("off_no_staff", OFF_NO_STAFF)
+                else -> t("off_no_staff_hidden", OFF_NO_STAFF_HIDDEN)
             }
-            val taken = if (waited) c.messageTakenText else OFF_TAKEN
+            val taken = if (waited) c.messageTakenText else t("off_taken", OFF_TAKEN)
             val sorry = when {
-                !phoneKnown -> SORRY_HIDDEN
+                !phoneKnown -> t("sorry_hidden", SORRY_HIDDEN)
                 waited -> c.sorryText
-                else -> OFF_SORRY
+                else -> t("off_sorry", OFF_SORRY)
             }
             fun f(t: String) = t.replace("{when}", w)
             return c.copy(staffOnSite = ringStaff, noStaffText = f(noStaff), messageTakenText = f(taken), sorryText = f(sorry))
@@ -161,7 +164,30 @@ class SecretaryEngine(
         val bargeInChars: Int = 3,
         val silenceMs: Long = 12_000,
         val maxReprompts: Int = 1,
-    )
+    ) {
+        companion object {
+            /**
+             * The call's sentences and timings from the hub's secretary playbook (one file for all the
+             * secretary's logic, in the company's tone; Siax 8 Dec 2026). Anything missing keeps the
+             * built-in value, so an older hub still works.
+             */
+            fun fromPlaybook(transferText: String, texts: Map<String, String>, timers: Map<String, Long>): Config {
+                val d = Config(transferText = transferText)
+                fun t(key: String, fallback: String) = texts[key]?.takeIf { it.isNotBlank() } ?: fallback
+                fun ms(key: String, fallback: Long) = timers[key]?.takeIf { it > 0 } ?: fallback
+                return d.copy(
+                    repromptText = t("reprompt", d.repromptText), holdText = t("hold", d.holdText),
+                    holdAgainText = t("hold_again", d.holdAgainText), staffHereText = t("staff_here", d.staffHereText),
+                    noStaffText = t("no_staff", d.noStaffText), messageTakenText = t("message_taken", d.messageTakenText),
+                    sorryText = t("sorry", d.sorryText), noInputText = t("no_input", d.noInputText),
+                    staffWaitMs = ms("staff_wait_ms", d.staffWaitMs), holdRepeatMs = ms("hold_repeat_ms", d.holdRepeatMs),
+                    silenceMs = ms("silence_ms", d.silenceMs),
+                    bargeInChars = ms("barge_in_chars", d.bargeInChars.toLong()).toInt(),
+                    maxReprompts = timers["max_reprompts"]?.toInt()?.takeIf { it >= 0 } ?: d.maxReprompts,
+                )
+            }
+        }
+    }
 
     private var state = State()
     private var pending = StringBuilder()

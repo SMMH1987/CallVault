@@ -98,6 +98,7 @@ internal object LiveSecretary {
                 fail("هسته در دسترس نیست: ${e.message}"); return@execute
             }
             SecretaryTiming.stage("hub_session_ready")
+            SecretaryTiming.playbook(session.playbookVersion)
             val keys = session.speech
             if (keys == null) { fail("روی هسته کلید سرویس گفتار تنظیم نشده؛ منشی صوتی بدون آن کار نمی‌کند"); return@execute }
             // The panel over the call screen: get its permission now, while it still rings.
@@ -184,9 +185,11 @@ internal object LiveSecretary {
         e = SecretaryEngine(
             brain = brain, mouth = mouth, ears = ears,
             config = SecretaryEngine.CallBack.fill(
-                SecretaryEngine.Config(transferText = session.transferText.ifBlank { "شما را به همکارم وصل می‌کنم." }),
+                SecretaryEngine.Config.fromPlaybook(
+                    session.transferText.ifBlank { session.texts["transfer"] ?: "شما را به همکارم وصل می‌کنم." },
+                    session.texts, session.timers),
                 inHours = inWorkHours(app), ringStaff = inWorkHours(app) || offHoursAlert(app) == "ring",
-                phoneKnown = !callerPhone.isNullOrBlank(),
+                phoneKnown = !callerPhone.isNullOrBlank(), texts = session.texts,
             ),
             post = { loop.execute(it) }, background = { io.execute(it) }, clock = { System.currentTimeMillis() },
             onState = { s -> _ui.value = _ui.value.copy(state = s, running = !s.phase.finished, starting = false) },

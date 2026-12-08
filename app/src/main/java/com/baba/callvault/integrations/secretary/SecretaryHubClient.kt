@@ -29,7 +29,10 @@ internal class SecretaryHubClient(baseUrl: String, private val token: String) {
                           val sttTuning: org.json.JSONObject? = null)
 
     data class Session(val id: String, val say: String, val transferText: String, val goodbye: String,
-                       val maxTurns: Int, val speech: SpeechKeys?)
+                       val maxTurns: Int, val speech: SpeechKeys?,
+                       /** From the hub's secretary playbook: its version, sentences in the company's tone, timings. */
+                       val playbookVersion: String = "", val texts: Map<String, String> = emptyMap(),
+                       val timers: Map<String, Long> = emptyMap())
 
     data class Voice(val id: String, val label: String, val gender: String?)
 
@@ -141,8 +144,13 @@ internal class SecretaryHubClient(baseUrl: String, private val token: String) {
                     }.takeIf { it.length() > 0 },
                 )
             }
+            val pb = j.optJSONObject("playbook")
+            val texts = pb?.optJSONObject("texts")?.let { o -> o.keys().asSequence().associateWith { k -> o.optString(k) } } ?: emptyMap()
+            val timers = pb?.optJSONObject("timers")?.let { o -> o.keys().asSequence().associateWith { k -> o.optLong(k) } } ?: emptyMap()
+            // 25 = the hub's default (an older hub that sends none); was 12 here, a second, different default.
             return Session(j.getString("id"), j.getString("say"), j.optString("transfer_message"),
-                j.optString("goodbye"), j.optInt("max_turns", 12), speech)
+                j.optString("goodbye"), j.optInt("max_turns", 25), speech,
+                pb?.optString("version").orEmpty(), texts, timers)
         }
     }
 }

@@ -50,7 +50,7 @@ internal object SecretaryTiming {
 
     @Synchronized
     fun reset() {
-        stages = JSONObject(); turns = JSONArray(); errors = JSONArray(); handover = null
+        stages = JSONObject(); turns = JSONArray(); errors = JSONArray(); handover = null; playbook = null
         behindMax = 0; droppedMs = 0; speechConnectMs = -1
     }
 
@@ -92,9 +92,14 @@ internal object SecretaryTiming {
     fun handover(reason: String) { if (handover == null) handover = scrub(reason).take(300) }
 
     @Synchronized
+    /** Version of the hub's secretary playbook this call ran on, so a bad call points at the rules it used. */
+    @Volatile private var playbook: String? = null
+    fun playbook(version: String) { playbook = version.ifBlank { null }; AppLogger.i(TAG, "playbook ${version.ifBlank { "(none: built-in texts)" }}") }
+
     fun snapshot(): JSONObject = JSONObject()
         .put("stages_ms", stages).put("turns", turns).put("errors", errors)
         .put("handover", handover ?: JSONObject.NULL)
+        .put("playbook", playbook ?: JSONObject.NULL)
         .put("app_version", com.baba.callvault.BuildConfig.VERSION_NAME + " (" + com.baba.callvault.BuildConfig.VERSION_CODE + ")")
 
     /** Real STT lag (audio read from the call → sentence final), per sentence. */

@@ -267,4 +267,21 @@ class SecretaryEngineTest {
         assertFalse(hidden.sorryText.contains("ثبت کردم"))      // no number: no "I saved your number"
         assertTrue(hidden.noStaffText.contains("شماره‌تان را بگویید"))
     }
+
+    @Test fun `the hub playbook sets the call's sentences and timings in the company's tone`() {
+        val texts = mapOf("hold" to "یه لحظه گوشی دستتون باشه، همکارم رو صدا می‌کنم.",
+            "off_taken" to "پیغامتون رو نوشتم، همکارام {when} باهاتون تماس می‌گیرن.", "when_off_hours" to "فردا صبح")
+        val c = SecretaryEngine.Config.fromPlaybook("وصلتون می‌کنم.", texts, mapOf("staff_wait_ms" to 30_000L, "silence_ms" to 10_000L))
+        assertEquals(texts["hold"], c.holdText)
+        assertEquals(30_000L, c.staffWaitMs)
+        assertEquals(10_000L, c.silenceMs)
+        assertEquals(SecretaryEngine.Config("x").repromptText, c.repromptText)   // missing → built-in
+        val off = SecretaryEngine.CallBack.fill(c, inHours = false, ringStaff = false, phoneKnown = true, texts = texts)
+        assertEquals("پیغامتون رو نوشتم، همکارام فردا صبح باهاتون تماس می‌گیرن.", off.messageTakenText)
+        val session = SecretaryHubClient.parseSession(org.json.JSONObject("""{"id":"s","say":"سلام","playbook":
+            {"version":"2026-12-08.2","texts":{"hold":"h"},"timers":{"staff_wait_ms":25000}}}"""))
+        assertEquals("2026-12-08.2", session.playbookVersion)
+        assertEquals(25_000L, session.timers["staff_wait_ms"])
+        assertEquals(25, session.maxTurns)                    // same default as the hub
+    }
 }

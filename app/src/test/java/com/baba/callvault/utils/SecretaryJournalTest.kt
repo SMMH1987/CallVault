@@ -16,7 +16,7 @@ class SecretaryJournalTest {
         val dir = Files.createTempDirectory("secj").toFile()
         SecretaryJournal.open(dir)
         assertNull(SecretaryJournal.readForReport())
-        assertTrue(SecretaryJournal.wants("CV:SecTiming") && SecretaryJournal.wants("CV:StaffAlarm"))
+        assertTrue(SecretaryJournal.wants("CV:SecTiming") && SecretaryJournal.wants("CV:StaffAlarm") && SecretaryJournal.wants("CV:PhoneStateReceiver"))
         assertFalse(SecretaryJournal.wants("CV:HubUpload"))
 
         val now = System.currentTimeMillis()
