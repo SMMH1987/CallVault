@@ -157,6 +157,12 @@ class WatchedFolderWorker(ctx: Context, params: WorkerParameters) : CoroutineWor
      * app's catalog, so it gets no speaker sides: every line is "unknown".
      */
     private suspend fun transcribeHere(uri: Uri): List<Triple<Pair<Long, Long>, String, String?>>? = runCatching {
+        // The light Persian engine first (tinyasr + lombalo, inside the APK); whisper only in a build that has it.
+        if (com.baba.callvault.transcription.TinyAsrEngine.available(applicationContext)) {
+            return@runCatching com.baba.callvault.transcription.TinyAsrEngine.transcribe(applicationContext, uri).lines
+                .map { Triple(it.startMs to it.endMs, it.text, it.speaker) }
+                .takeIf { segs -> segs.any { it.second.isNotBlank() } }
+        }
         val prefs = com.baba.callvault.data.AppPreferences(applicationContext)
         val model = com.baba.callvault.transcription.model.TranscriptionModel.fromId(prefs.getTranscriptionModelId())
             ?: com.baba.callvault.transcription.model.TranscriptionModel.DEFAULT

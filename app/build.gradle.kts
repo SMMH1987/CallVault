@@ -173,6 +173,10 @@ android {
 
         buildConfigField("String", "CI_BUILD_NUMBER", "\"${ciBuildNumber.get()}\"")
         buildConfigField("boolean", "ON_DEVICE_AI", onDeviceAi.toString())
+        // On-phone Persian STT (tinyasr + lombalo en-fa.tzf). True only when scripts/build-tinyasr.sh
+        // has staged the engine, so a local build without Rust still builds and simply lacks it.
+        buildConfigField("boolean", "TINYASR",
+            file("src/main/cpp/tinyasr/arm64-v8a/libtinyasr.a").exists().toString())
         // Upstream's donation pill, appeal and settings row. Off in this fork's company build.
         buildConfigField("boolean", "UPSTREAM_SUPPORT_LINKS", "false")
         // Last-resort address of the app config (update, messages, managed settings), used when our
@@ -348,6 +352,9 @@ android {
     }
     androidResources {
         generateLocaleConfig = true
+        // The tinyasr model is read with a plain file read after one copy out of the APK; stored
+        // uncompressed it copies at disk speed instead of being inflated (35 MB).
+        noCompress += listOf("tzf", "onnx")
     }
     testOptions {
         unitTests {

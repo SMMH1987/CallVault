@@ -53,7 +53,8 @@ object HubStt {
     /** False only when the company chose "text only" (which the hub allows only with engine=device). */
     fun uploadAudio(c: Context): Boolean = prefs(c).getBoolean(K_UPLOAD_AUDIO, true)
 
-    fun onDevice(c: Context): Boolean = engine(c) != Engine.ONLINE && BuildConfig.ON_DEVICE_AI
+    fun onDevice(c: Context): Boolean = engine(c) != Engine.ONLINE &&
+        (BuildConfig.ON_DEVICE_AI || com.baba.callvault.transcription.TinyAsrEngine.available(c))
 
     /** From GET /v1/device/setup. Unknown values are ignored, so an old app never breaks on a new hub. */
     fun applySetup(c: Context, engine: String?, uploadAudio: Boolean?) {

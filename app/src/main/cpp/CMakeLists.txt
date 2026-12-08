@@ -15,6 +15,24 @@ find_library(log-lib log)
 
 target_link_libraries(audiohandoff ${log-lib})
 
+# --- On-phone Persian speech-to-text (tinyasr, Rust, GPL-3.0-or-later) ---
+# Independent of CALLVAULT_ON_DEVICE_AI: a ~5 MB engine plus a 35 MB model, so it ships in the normal
+# build. Linked from the prebuilt static library scripts/build-tinyasr.sh makes; without it (a local
+# build that skipped the script) the app builds as before and reports the engine as missing.
+set(TINYASR_DIR ${CMAKE_CURRENT_SOURCE_DIR}/tinyasr)
+if (EXISTS ${TINYASR_DIR}/${ANDROID_ABI}/libtinyasr.a)
+    enable_language(C)
+    add_library(tinyasr STATIC IMPORTED)
+    set_target_properties(tinyasr PROPERTIES IMPORTED_LOCATION ${TINYASR_DIR}/${ANDROID_ABI}/libtinyasr.a)
+    add_library(tinyasr_jni SHARED tinyasr_jni.c)
+    target_include_directories(tinyasr_jni PRIVATE ${TINYASR_DIR}/include)
+    target_compile_options(tinyasr_jni PRIVATE -O2)
+    target_link_libraries(tinyasr_jni PRIVATE tinyasr ${log-lib} dl m)
+    target_link_options(tinyasr_jni PRIVATE -Wl,--gc-sections -Wl,--exclude-libs,ALL)
+else()
+    message(STATUS "tinyasr: ${TINYASR_DIR}/${ANDROID_ABI}/libtinyasr.a not found, on-phone STT left out")
+endif()
+
 # Everything below is the on-device AI (whisper.cpp + llama.cpp). It is off unless the Gradle build
 # passes -DCALLVAULT_ON_DEVICE_AI=ON (see onDeviceAi in app/build.gradle.kts).
 option(CALLVAULT_ON_DEVICE_AI "Build on-device transcription and summarisation" OFF)

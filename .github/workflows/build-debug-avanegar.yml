@@ -52,6 +52,12 @@ jobs:
           # The certificate fingerprint is public; printing it lets anyone check two builds share a key.
           keytool -list -v -keystore "$RUNNER_TEMP/debug.keystore" -storepass android -alias androiddebugkey | grep -m1 "SHA256:" || true
 
+      # On-phone Persian STT: builds tinyasr (Rust) for arm64 and fetches the lombalo model (SHA-256 checked).
+      - name: Build tinyasr engine
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;27.2.12479018" > /dev/null
+          ANDROID_NDK_HOME="$ANDROID_HOME/ndk/27.2.12479018" scripts/build-tinyasr.sh
+
       - name: Build Debug APK
         run: ./gradlew assembleFullDebug assembleDemoDebug -PversionCode=${{ github.run_number }} -PciBuildNumber=${{ github.run_id }} --no-daemon --stacktrace
 
