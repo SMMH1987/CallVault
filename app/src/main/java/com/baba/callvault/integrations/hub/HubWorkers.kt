@@ -212,7 +212,8 @@ class HubUploadWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(
     override suspend fun doWork(): Result {
         val r = upload()
         // Finished either way (sent, duplicate, refused, gave up): no longer waiting to upload.
-        if (r !is Result.Retry) inputData.getString(KEY_NAME)?.let {
+        // Result.Retry is restricted API (lint RestrictedApi); Retry instances are equal to each other.
+        if (r != Result.retry()) inputData.getString(KEY_NAME)?.let {
             forget(applicationContext, it)
             applicationContext.getSharedPreferences(DONE, Context.MODE_PRIVATE).edit { putLong(it, System.currentTimeMillis()) }
         }
