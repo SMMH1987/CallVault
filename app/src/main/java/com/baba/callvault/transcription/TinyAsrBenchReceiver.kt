@@ -34,7 +34,7 @@ class TinyAsrBenchReceiver : BroadcastReceiver() {
         CoroutineScope(Dispatchers.IO).launch {
             try {
                 val picked = RecordingCatalog.all(context)
-                    .filter { it.localUri != null && (it.durationSeconds ?: minS) >= minS }
+                    .filter { it.localUri != null && (it.durationSeconds ?: 0L) >= minS }
                     .take(count)
                 picked.forEach { TinyAsrWorker.enqueue(context.applicationContext, it.displayName, bench = true) }
                 AppLogger.i("CV:TinyAsr", "Bench queued ${picked.size} recording(s): ${picked.map { it.displayName }}")

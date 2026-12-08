@@ -40,6 +40,7 @@ object TinyAsrEngine {
     private const val VAD = "silero_vad.onnx"
     /** tinyasr's default beam (4). 1 = greedy: faster, a little less accurate. */
     private const val BEAM = 0
+    private const val SLICE_MS = 60_000L
 
     data class Line(val startMs: Long, val endMs: Long, val text: String, val speaker: String?)
 
@@ -83,7 +84,9 @@ object TinyAsrEngine {
             val loadMs = (System.nanoTime() - loadStart) / 1_000_000
             try {
                 val durationMs = runCatching { AudioDecoder.durationMs(context, uri) }.getOrDefault(0L)
-                val plan = ChunkPlan.plan(durationMs)
+                // One-minute slices: A56 bench 8 Dec showed peak RAM growing with the slice (22 s → 244 MB,
+                // 140 s → 406 MB, dual-track 48 kHz decode + two 16 kHz copies), so a short slice caps it.
+                val plan = ChunkPlan.plan(durationMs, targetMs = SLICE_MS, overlapMs = 5_000L, minTailMs = 15_000L)
                 val single = plan.size == 1
                 val lines = mutableListOf<Line>()
                 var channels = 1
