@@ -1,6 +1,5 @@
 package com.baba.callvault.utils
 
-import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -10,29 +9,31 @@ import java.nio.file.Files
 
 class SecretaryJournalTest {
 
+    private val day = 86_400_000L
+
     @Test
-    fun keepsOnlySecretaryTagsAndRotatesAtTheCap() {
+    fun oneFilePerDayPastDaysCompressedOldDaysDropped() {
         val dir = Files.createTempDirectory("secj").toFile()
-        val f = File(dir, "secretary-journal.log")
-        SecretaryJournal.open(f)
+        SecretaryJournal.open(dir)
         assertNull(SecretaryJournal.readForReport())
+        assertTrue(SecretaryJournal.wants("CV:SecTiming") && SecretaryJournal.wants("CV:StaffAlarm") && SecretaryJournal.wants("CV:PhoneStateReceiver"))
+        assertFalse(SecretaryJournal.wants("CV:HubUpload"))
 
-        SecretaryJournal.record("CV:HubUpload", "not a secretary line")
-        assertNull(SecretaryJournal.readForReport())
+        val now = System.currentTimeMillis()
+        SecretaryJournal.write("forty days ago", now - 40 * day)
+        SecretaryJournal.write("yesterday: answer in 15000 ms", now - day)
+        SecretaryJournal.write("today: session opened", now)
 
-        SecretaryJournal.write("ringing, answer in 15000 ms")
-        assertTrue(SecretaryJournal.readForReport()!!.contains("answer in 15000 ms"))
-        assertTrue(SecretaryJournal.wants("CV:SecTiming") && SecretaryJournal.wants("CV:StaffAlarm"))
-        assertFalse(SecretaryJournal.wants("CV:RecorderServer"))
+        val names = dir.listFiles()!!.map { it.name }.sorted()
+        assertTrue(names.toString(), names.any { it.endsWith(".log.gz") })          // yesterday compressed
+        assertTrue(names.toString(), names.any { it == SecretaryJournal.day(now) + ".log" })
+        assertFalse(names.toString(), names.any { it.startsWith(SecretaryJournal.day(now - 40 * day)) })
 
-        val line = "x".repeat(1023)
-        repeat((SecretaryJournal.MAX_BYTES / 1024).toInt() + 5) { SecretaryJournal.write(line) }
-        assertTrue(File(dir, "secretary-journal.log.1").exists())
-        assertTrue(f.length() < SecretaryJournal.MAX_BYTES)
+        val report = SecretaryJournal.readForReport()!!
+        assertTrue(report.contains("answer in 15000 ms") && report.contains("session opened"))
 
         SecretaryJournal.clear()
         assertNull(SecretaryJournal.readForReport())
-        assertEquals(false, File(dir, "secretary-journal.log.1").exists())
         dir.deleteRecursively()
     }
 }
