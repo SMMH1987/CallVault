@@ -117,8 +117,9 @@ class SecretaryFeaturesTest {
         assertEquals(Phase.LISTENING, r.phase)
         r.advance(600)
         assertEquals(Phase.THINKING, r.phase)
+        r.hubAnswers()                                              // the hub call runs in the background
         assertEquals(listOf("سلام", "۰۹۱۲ ۳۴۵ ۶۷۸۹"), r.asked)       // one question, not three
-        r.hubAnswers(); r.finishSpeaking()
+        r.finishSpeaking()
         // the patient wait was for that answer only
         r.engine.onFinal("بله")
         assertEquals(Phase.THINKING, r.phase)
