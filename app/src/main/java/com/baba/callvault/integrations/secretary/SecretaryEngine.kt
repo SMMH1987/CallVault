@@ -231,7 +231,7 @@ class SecretaryEngine(
     private var listenExtraMs = 0L
     private var holdToken = 0
     /** Backchannel: when the current partial sentence started, and whether one «اوهوم» was said for it. */
-    private var partialSince = 0L
+    private var partialSince = NO_TIME
     private var backchannelSaid = false
 
     val current: State get() = state
@@ -253,7 +253,7 @@ class SecretaryEngine(
         if (state.phase.finished) return
         val t = text.trim()
         if (t.isNotEmpty()) lastHeardAt = clock()
-        if (t.isEmpty()) partialSince = 0L else if (partialSince == 0L) partialSince = clock()
+        if (t.isEmpty()) partialSince = NO_TIME else if (partialSince == NO_TIME) partialSince = clock()
         if (state.phase == Phase.CALLING_STAFF) { update(state.copy(partial = t)); return }
         // still talking while we hold for a number or an address: keep holding
         if (state.phase == Phase.LISTENING && pending.isNotEmpty() && t.isNotEmpty()) holdFor(listenExtraMs)
@@ -272,7 +272,7 @@ class SecretaryEngine(
         if (t.isEmpty() || state.phase.finished || state.phase == Phase.IDLE) return
         lastHeardAt = clock()
         reprompts = 0
-        partialSince = 0L; backchannelSaid = false
+        partialSince = NO_TIME; backchannelSaid = false
         update(state.copy(lines = state.lines + Line(Speaker.CUSTOMER, t), partial = ""))
         when (state.phase) {
             Phase.THINKING, Phase.CALLING_STAFF -> { if (pending.isNotEmpty()) pending.append(' '); pending.append(t) }
@@ -357,7 +357,7 @@ class SecretaryEngine(
 
     private fun maybeBackchannel(t: String) {
         if (!config.backchannel || config.backchannelText.isBlank() || backchannelSaid || !mouthOk) return
-        if (state.phase != Phase.LISTENING || t.length < BACKCHANNEL_CHARS || partialSince == 0L) return
+        if (state.phase != Phase.LISTENING || t.length < BACKCHANNEL_CHARS || partialSince == NO_TIME) return
         if (clock() - partialSince < BACKCHANNEL_AFTER_MS) return
         backchannelSaid = true
         mouth.say(config.backchannelText) { }
@@ -523,5 +523,7 @@ class SecretaryEngine(
         /** Backchannel only for a long turn: this many characters of live text, talking for this long. */
         const val BACKCHANNEL_CHARS = 60
         const val BACKCHANNEL_AFTER_MS = 4_000L
+        /** "No time yet" (a clock may start at 0, so 0 cannot mean none). */
+        private const val NO_TIME = Long.MIN_VALUE
     }
 }
