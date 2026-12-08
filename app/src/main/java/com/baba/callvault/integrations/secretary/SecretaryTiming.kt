@@ -50,7 +50,7 @@ internal object SecretaryTiming {
 
     @Synchronized
     fun reset() {
-        stages = JSONObject(); turns = JSONArray(); errors = JSONArray(); handover = null; playbook = null
+        stages = JSONObject(); turns = JSONArray(); errors = JSONArray(); handover = null; playbook = null; features = emptyList()
         behindMax = 0; droppedMs = 0; speechConnectMs = -1
     }
 
@@ -95,11 +95,16 @@ internal object SecretaryTiming {
     @Volatile private var playbook: String? = null
     fun playbook(version: String) { playbook = version.ifBlank { null }; AppLogger.i(TAG, "playbook ${version.ifBlank { "(none: built-in texts)" }}") }
 
+    /** Switches that were on in this call, so a better or worse call can be traced to them (Siax 8 Dec 2026). */
+    @Volatile private var features: List<String> = emptyList()
+    fun features(on: List<String>) { features = on; AppLogger.i(TAG, "features on: ${on.ifEmpty { listOf("none") }.joinToString()}") }
+
     @Synchronized
     fun snapshot(): JSONObject = JSONObject()
         .put("stages_ms", stages).put("turns", turns).put("errors", errors)
         .put("handover", handover ?: JSONObject.NULL)
         .put("playbook", playbook ?: JSONObject.NULL)
+        .put("features", JSONArray(features))
         .put("app_version", com.baba.callvault.BuildConfig.VERSION_NAME + " (" + com.baba.callvault.BuildConfig.VERSION_CODE + ")")
 
     /** Real STT lag (audio read from the call → sentence final), per sentence. */

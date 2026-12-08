@@ -297,6 +297,12 @@ internal class SonioxMouth(
 
     @Volatile private var socket: WebSocket? = null
     @Volatile private var generation = 0
+    /**
+     * Switch 'audio_cache' (off by default): a fixed sentence already saved on the phone plays at once from
+     * the saved copy, without asking the speech service (PolyAI audio caching). Off: the saved copy is
+     * only a fallback when the service fails, as before.
+     */
+    @Volatile var cacheFirst = false
 
     /**
      * A TTS socket opened ahead of time, so a sentence does not wait for the TLS + WebSocket handshake
@@ -364,6 +370,16 @@ internal class SonioxMouth(
     override fun say(text: String, onDone: (String?) -> Unit) = say(text, onDone, retried = false)
 
     private fun say(text: String, onDone: (String?) -> Unit, retried: Boolean) {
+        if (cacheFirst && VoiceCache.worthKeeping(text)) {
+            VoiceCache.get(keys.voice, playback.sampleRate, text)?.let { saved ->
+                val g = ++generation
+                AppLogger.i("CV:SecTiming", "tts: fixed sentence from the phone's saved copy")
+                playback.begin()
+                SecretaryTiming.sayStarted(); SecretaryTiming.firstAudio()
+                Thread({ playback.write(saved); playback.drain(); if (g == generation) onDone(null) }, "secretary-tts-cached").start()
+                return
+            }
+        }
         val gen = ++generation
         val done = AtomicBoolean(false)
         val pcm = java.io.ByteArrayOutputStream()

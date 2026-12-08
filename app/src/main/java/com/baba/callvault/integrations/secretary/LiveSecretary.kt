@@ -99,6 +99,7 @@ internal object LiveSecretary {
             }
             SecretaryTiming.stage("hub_session_ready")
             SecretaryTiming.playbook(session.playbookVersion)
+            SecretaryTiming.features(session.features.filterValues { it }.keys.sorted())
             val keys = session.speech
             if (keys == null) { fail("روی هسته کلید سرویس گفتار تنظیم نشده؛ منشی صوتی بدون آن کار نمی‌کند"); return@execute }
             // The panel over the call screen: get its permission now, while it still rings.
@@ -107,6 +108,7 @@ internal object LiveSecretary {
             VoiceCache.init(app)
             val out = AudioPlayback(app, route)
             val voice = SonioxMouth(keys, out)
+            voice.cacheFirst = session.features["audio_cache"] == true
             if (!voice.ready()) {
                 voice.release()
                 fail("سرویس گفتار در دسترس نبود؛ منشی جواب نداد و گوشی برای همکار زنگ می‌خورد"); return@execute
@@ -192,6 +194,7 @@ internal object LiveSecretary {
                 phoneKnown = !callerPhone.isNullOrBlank(), texts = session.texts,
             ),
             post = { loop.execute(it) }, background = { io.execute(it) }, clock = { System.currentTimeMillis() },
+            later = { ms, block -> loop.schedule(Runnable { block() }, ms, TimeUnit.MILLISECONDS) },
             onState = { s -> _ui.value = _ui.value.copy(state = s, running = !s.phase.finished, starting = false) },
             staff = object : SecretaryEngine.Staff {
                 override fun ring(on: Boolean) {
