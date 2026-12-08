@@ -32,7 +32,9 @@ internal class SecretaryHubClient(baseUrl: String, private val token: String) {
                        val maxTurns: Int, val speech: SpeechKeys?,
                        /** From the hub's secretary playbook: its version, sentences in the company's tone, timings. */
                        val playbookVersion: String = "", val texts: Map<String, String> = emptyMap(),
-                       val timers: Map<String, Long> = emptyMap())
+                       val timers: Map<String, Long> = emptyMap(),
+                       /** The company's switches for new behaviours (all off unless the dashboard turned them on). */
+                       val features: Map<String, Boolean> = emptyMap())
 
     data class Voice(val id: String, val label: String, val gender: String?)
 
@@ -45,7 +47,8 @@ internal class SecretaryHubClient(baseUrl: String, private val token: String) {
 
     fun turn(sessionId: String, text: String): SecretaryEngine.Reply {
         val j = JSONObject(request("POST", "/v1/secretary/sessions/$sessionId/turn", JSONObject().put("text", text).toString()))
-        return SecretaryEngine.Reply(j.optString("say"), j.optString("action", "transfer"), j.optBoolean("order_complete"))
+        return SecretaryEngine.Reply(j.optString("say"), j.optString("action", "transfer"), j.optBoolean("order_complete"),
+            listenExtraMs = j.optJSONObject("listen")?.optLong("extra_ms") ?: 0L)
     }
 
     fun staffMissed(sessionId: String, say: String) {
@@ -147,10 +150,11 @@ internal class SecretaryHubClient(baseUrl: String, private val token: String) {
             val pb = j.optJSONObject("playbook")
             val texts = pb?.optJSONObject("texts")?.let { o -> o.keys().asSequence().associateWith { k -> o.optString(k) } } ?: emptyMap()
             val timers = pb?.optJSONObject("timers")?.let { o -> o.keys().asSequence().associateWith { k -> o.optLong(k) } } ?: emptyMap()
+            val features = pb?.optJSONObject("features")?.let { o -> o.keys().asSequence().associateWith { k -> o.optBoolean(k) } } ?: emptyMap()
             // 25 = the hub's default (an older hub that sends none); was 12 here, a second, different default.
             return Session(j.getString("id"), j.getString("say"), j.optString("transfer_message"),
                 j.optString("goodbye"), j.optInt("max_turns", 25), speech,
-                pb?.optString("version").orEmpty(), texts, timers)
+                pb?.optString("version").orEmpty(), texts, timers, features)
         }
     }
 }
