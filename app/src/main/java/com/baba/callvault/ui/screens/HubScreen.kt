@@ -25,6 +25,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Article
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.Icon
@@ -112,8 +113,21 @@ fun HubScreen(
 
             item(span = { GridItemSpan(HUB_COLUMNS) }) { statusCards() }
 
+            // «پرونده‌ها» first and full width: the main way in (approved 8 Dec 2026). The three
+            // lists below stay as the archive behind it.
             item(span = { GridItemSpan(HUB_COLUMNS) }) {
-                CvSectionHeader(text = stringResource(R.string.home_hub_library_title))
+                HubCard(
+                    icon = Icons.Filled.Folder,
+                    accent = brand.info,
+                    count = stringResource(R.string.cases_hub_eyebrow),
+                    title = stringResource(R.string.cases_title),
+                    body = stringResource(R.string.cases_hub_body),
+                    onClick = { onOpenSection(HomeSection.Cases) },
+                )
+            }
+
+            item(span = { GridItemSpan(HUB_COLUMNS) }) {
+                CvSectionHeader(text = stringResource(R.string.cases_archive_title))
             }
 
             item {

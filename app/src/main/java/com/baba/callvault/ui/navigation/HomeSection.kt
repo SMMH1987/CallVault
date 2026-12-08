@@ -21,6 +21,12 @@ enum class HomeSection(val key: String) {
     /** The cards. Where a fresh install lands, and where back from a section returns to. */
     Hub("hub"),
 
+    /**
+     * «پرونده‌ها»: one row per customer, every call with them inside (approved by Siax, 8 Dec 2026).
+     * The main list now; the three below stay as the archive behind it.
+     */
+    Cases("cases"),
+
     /** The recordings list — everything Home shows today. */
     Recordings("recordings"),
 

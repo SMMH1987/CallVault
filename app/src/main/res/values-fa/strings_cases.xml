@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Case list, case page and call page B (approved by Siax 8 Dec 2026). English and Persian only, like strings_avanegar.xml. -->
+<resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="MissingTranslation">
+    <string name="cases_title">پرونده‌ها</string>
+    <string name="cases_hub_eyebrow">فهرست اصلی</string>
+    <string name="cases_hub_body">هر مشتری یک ردیف، همهٔ تماس‌ها داخلش. نقطهٔ آبی یعنی پیگیری مانده است.</string>
+    <string name="cases_archive_title">بایگانی</string>
+    <string name="cases_help">همهٔ تماس‌های یک شماره در یک پرونده جمع می‌شود. نقطهٔ آبی یعنی آخرین تماس، تماس ورودیِ بی‌پاسخ بوده و هنوز کسی تماس نگرفته است. برای دیدن کل پرونده روی ردیف بزنید.</string>
+    <string name="cases_hub_offline">به همدبیر وصل نشد؛ فقط ضبط‌های همین گوشی نمایش داده می‌شود.</string>
+    <string name="cases_empty">هنوز تماسی نیست.</string>
+    <string name="case_unknown_number">شمارهٔ ناشناس</string>
+    <string name="case_calls_count">%1$d تماس</string>
+    <string name="case_outcome_missed">بی‌پاسخ</string>
+    <string name="case_outcome_in">ورودی</string>
+    <string name="case_outcome_out">خروجی</string>
+    <string name="case_title">پرونده</string>
+    <string name="case_help">کارت بالا خلاصهٔ کل پرونده است. زیر آن همهٔ تماس‌ها، تازه‌ترین در بالا، آمده است. با هفته، ماه یا همه بازهٔ نمایش را انتخاب کنید.</string>
+    <string name="case_pending">پیگیری مانده</string>
+    <string name="case_clear">کاری نمانده</string>
+    <string name="case_overview">%1$d تماس، از %2$s تا %3$s</string>
+    <string name="case_last_summary">آخرین خلاصه: %1$s</string>
+    <string name="case_call_back">تماس دوباره</string>
+    <string name="case_range_week">هفته</string>
+    <string name="case_range_month">ماه</string>
+    <string name="case_range_all">همه</string>
+    <string name="case_range_empty">در این بازه تماسی نیست.</string>
+    <string name="case_no_summary">هنوز خلاصه ندارد</string>
+    <string name="call_page_title">تماس</string>
+    <string name="call_page_help">پخش‌کننده همیشه بالا می‌ماند. نوارهای ماه همهٔ تماس‌های این پرونده را نشان می‌دهند: روی یک نقطه بزنید تا تاریخش دیده شود و دوباره بزنید تا آن تماس باز شود. فیلدهای نارنجی در گفتگو پیدا نشده‌اند.</string>
+    <string name="call_more">بیشتر</string>
+    <string name="call_sms">فرستادن پیامک</string>
+    <string name="call_full_player">پخش‌کنندهٔ کامل</string>
+    <string name="call_previous">تماس قبلی</string>
+    <string name="call_next">تماس بعدی</string>
+    <string name="call_no_audio">ضبط این تماس روی این گوشی نیست.</string>
+    <string name="call_timeline_title">تماس‌های این پرونده</string>
+    <string name="call_timeline_hint">روی یک نقطه بزنید</string>
+    <string name="call_summary_title">خلاصه</string>
+    <string name="call_not_on_hub">این تماس به همدبیر فرستاده نشده است.</string>
+    <string name="call_field_result">نتیجه</string>
+    <string name="call_field_intent">خواستهٔ مشتری</string>
+    <string name="call_field_next">قدم بعدی</string>
+    <string name="call_field_objections">اعتراض‌ها</string>
+    <string name="call_field_tasks">کارها</string>
+    <string name="call_field_missing">پیدا نشد</string>
+    <string name="call_follow_up">کار پیگیری</string>
+    <string name="call_follow_up_event">پیگیری: %1$s</string>
+    <string name="call_transcript_open">متن گفتگو</string>
+    <string name="call_transcript_title">متن گفتگو</string>
+    <string name="call_transcript_phone">گوشی</string>
+    <string name="call_transcript_online">آنلاین</string>
+    <string name="call_transcript_side">کنار هم</string>
+    <string name="call_transcript_none">هنوز متنی نیست.</string>
+    <string name="call_play">پخش</string>
+    <string name="call_pause">توقف</string>
+</resources>

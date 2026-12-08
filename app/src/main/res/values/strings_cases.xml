@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Case list, case page and call page B (approved by Siax 8 Dec 2026). English and Persian only, like strings_avanegar.xml. -->
+<resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="MissingTranslation">
+    <string name="cases_title">Cases</string>
+    <string name="cases_hub_eyebrow">Main list</string>
+    <string name="cases_hub_body">One row per customer, every call inside. A blue dot means a follow-up is still owed.</string>
+    <string name="cases_archive_title">Archive</string>
+    <string name="cases_help">Every call with one number is gathered into one case. A blue dot means the last call was a missed incoming call and nobody has called back yet. Tap a row to see the whole case.</string>
+    <string name="cases_hub_offline">Hamdabir could not be reached; showing only this phone\'s recordings.</string>
+    <string name="cases_empty">No calls yet.</string>
+    <string name="case_unknown_number">Unknown number</string>
+    <string name="case_calls_count">%1$d calls</string>
+    <string name="case_outcome_missed">Missed</string>
+    <string name="case_outcome_in">Incoming</string>
+    <string name="case_outcome_out">Outgoing</string>
+    <string name="case_title">Case</string>
+    <string name="case_help">The top card summarises the whole case. Below it every call is listed, newest first. Use week, month or all to choose how far back to look.</string>
+    <string name="case_pending">Follow-up owed</string>
+    <string name="case_clear">Nothing pending</string>
+    <string name="case_overview">%1$d calls, from %2$s to %3$s</string>
+    <string name="case_last_summary">Last summary: %1$s</string>
+    <string name="case_call_back">Call back</string>
+    <string name="case_range_week">Week</string>
+    <string name="case_range_month">Month</string>
+    <string name="case_range_all">All</string>
+    <string name="case_range_empty">No calls in this range.</string>
+    <string name="case_no_summary">No summary yet</string>
+    <string name="call_page_title">Call</string>
+    <string name="call_page_help">The player stays at the top. The month bands show every call in this case: tap a dot to see its date, tap it again to open that call. Fields shown in orange were not found in the conversation.</string>
+    <string name="call_more">More</string>
+    <string name="call_sms">Send SMS</string>
+    <string name="call_full_player">Full player</string>
+    <string name="call_previous">Previous call</string>
+    <string name="call_next">Next call</string>
+    <string name="call_no_audio">No recording on this phone for this call.</string>
+    <string name="call_timeline_title">Calls in this case</string>
+    <string name="call_timeline_hint">Tap a dot</string>
+    <string name="call_summary_title">Summary</string>
+    <string name="call_not_on_hub">This call has not been sent to Hamdabir.</string>
+    <string name="call_field_result">Result</string>
+    <string name="call_field_intent">Customer wants</string>
+    <string name="call_field_next">Next step</string>
+    <string name="call_field_objections">Objections</string>
+    <string name="call_field_tasks">Tasks</string>
+    <string name="call_field_missing">Not found</string>
+    <string name="call_follow_up">Follow-up task</string>
+    <string name="call_follow_up_event">Follow up: %1$s</string>
+    <string name="call_transcript_open">Conversation text</string>
+    <string name="call_transcript_title">Conversation text</string>
+    <string name="call_transcript_phone">Phone</string>
+    <string name="call_transcript_online">Online</string>
+    <string name="call_transcript_side">Side by side</string>
+    <string name="call_transcript_none">No text yet.</string>
+    <string name="call_play">Play</string>
+    <string name="call_pause">Pause</string>
+</resources>

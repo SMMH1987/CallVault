@@ -126,6 +126,10 @@ internal class HubClient(baseUrl: String, private val token: String) {
     /** GET /v1/calls/{id}: transcript turns, structured summary, recording state. */
     fun callDetail(callId: String): JSONObject = JSONObject(request("GET", "/v1/calls/$callId"))
 
+    /** GET /v1/calls: this phone's own calls, newest first (missed ones too), for the case list. */
+    fun listCalls(limit: Int = 200): JSONArray =
+        JSONObject(request("GET", "/v1/calls?limit=$limit")).getJSONArray("calls")
+
     /** GET /v1/customers/{phone}/calls: every company call with this number. */
     fun customerCalls(phone: String): JSONArray =
         JSONObject(request("GET", "/v1/customers/" + URLEncoder.encode(phone, "UTF-8") + "/calls")).getJSONArray("calls")

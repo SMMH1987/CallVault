@@ -131,6 +131,9 @@ import com.baba.callvault.ui.common.OfflineDialogMode
 import com.baba.callvault.ui.common.OfflineRecordingDialog
 import com.baba.callvault.data.ChannelMap
 import com.baba.callvault.data.SpeakerNames
+import com.baba.callvault.data.cases.Cases
+import com.baba.callvault.integrations.hub.Hub
+import com.baba.callvault.integrations.hub.HubUploadWorker
 import com.baba.callvault.data.transcripts.SpeakerTurnsRepository
 import com.baba.callvault.data.transcripts.LibraryCounts
 import com.baba.callvault.data.transcripts.SummariesPage
@@ -1023,6 +1026,90 @@ fun HomeScreen(
                 }
             },
         )
+    }
+
+    HomeSection.Cases -> {
+        // Hub calls (missed ones too, with their summaries) joined to this phone's recordings by the
+        // hub call id each upload stored. Re-read on every visit, like the hub's counts.
+        val recordingsNow = uiState.recordings
+        var hubError by rememberSaveable { mutableStateOf(false) }
+        val cases by produceState<List<Cases.Case>?>(null, section, recordingsNow) {
+            val local = recordingsNow.map { r ->
+                Cases.Call(
+                    key = "rec:" + r.displayName, phone = r.number, contactName = r.contactName,
+                    startedAtMs = r.startedAtMillis ?: r.lastModified,
+                    incoming = r.direction == RecordingDirection.INCOMING, outcome = "answered",
+                    talkSeconds = r.durationSeconds, summary = null, hubCallId = null, recordingName = r.displayName,
+                )
+            }
+            val hub = withContext<List<Cases.Call>>(Dispatchers.IO) {
+                val client = Hub.client(context) ?: return@withContext emptyList()
+                runCatching {
+                    val arr = client.listCalls()
+                    (0 until arr.length()).map { i ->
+                        val o = arr.getJSONObject(i)
+                        fun str(k: String) = o.optString(k).takeIf { it.isNotBlank() && it != "null" }
+                        Cases.Call(
+                            key = "hub:" + o.getString("id"), phone = str("phone"), contactName = str("contact_name"),
+                            startedAtMs = runCatching { java.time.OffsetDateTime.parse(o.getString("started_at")).toInstant().toEpochMilli() }
+                                .getOrDefault(0L),
+                            incoming = o.optString("direction") == "in", outcome = str("outcome"),
+                            talkSeconds = if (o.isNull("talk_seconds")) null else o.optLong("talk_seconds"),
+                            summary = str("summary"), hubCallId = o.getString("id"), recordingName = null,
+                        )
+                    }
+                }.onFailure { hubError = true }.getOrDefault(emptyList())
+            }
+            value = withContext(Dispatchers.Default) {
+                Cases.build(hub, local) { name -> HubUploadWorker.callIdFor(context, name) }
+            }
+        }
+        var openCaseKey by rememberSaveable { mutableStateOf<String?>(null) }
+        var openCallKey by rememberSaveable { mutableStateOf<String?>(null) }
+        val list = cases.orEmpty()
+        val openCase = list.firstOrNull { it.key == openCaseKey }
+        val openCall = openCase?.calls?.firstOrNull { it.key == openCallKey }
+        when {
+            openCase != null && openCall != null -> {
+                BackHandler { openCallKey = null }
+                val item = openCall.recordingName?.let { n -> uiState.recordings.firstOrNull { it.displayName == n } }
+                CallPageScreen(
+                    modifier = modifier,
+                    case = openCase,
+                    call = openCall,
+                    playback = playback,
+                    isThisPlaying = item != null && playback.activeUri == item.uri,
+                    onPlay = {
+                        if (item != null) {
+                            if (playback.activeUri == item.uri) viewModel.resumePlayback() else viewModel.play(item.uri)
+                        }
+                    },
+                    onPause = { viewModel.pausePlayback() },
+                    onSeek = { viewModel.seekTo(it) },
+                    onOpenCall = { openCallKey = it.key },
+                    onOpenFullPlayer = item?.let { { playbackFor = it.displayName } },
+                    onBack = { openCallKey = null },
+                )
+            }
+            openCase != null -> {
+                BackHandler { openCaseKey = null }
+                CaseScreen(
+                    modifier = modifier,
+                    case = openCase,
+                    onOpenCall = { openCallKey = it.key },
+                    onBack = { openCaseKey = null },
+                )
+            }
+            else -> CasesListScreen(
+                modifier = modifier,
+                cases = list,
+                loading = cases == null,
+                hubError = hubError,
+                onOpen = { openCaseKey = it.key },
+                onBack = { onSelectSection(HomeSection.Hub) },
+                onOpenSettings = onOpenSettings,
+            )
+        }
     }
 
     HomeSection.Transcripts -> {
