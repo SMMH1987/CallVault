@@ -82,6 +82,10 @@ class CallVaultApplication : Application() {
             }
         }.onFailure { AppLogger.w(TAG, "First-run language not set: ${it.message}") }
 
+        // Uploads waiting after a dropped connection are retried as soon as a network is back, and once
+        // at app start (A56 8 Dec 2026: 12 calls waited up to 2 h on the phone).
+        runCatching { com.baba.callvault.integrations.hub.HubUploadWorker.watchNetwork(applicationContext) }
+
         // Shizuku mode has no keep-alive, so nothing else would notice Shizuku dying while the app runs.
         com.baba.callvault.server.ShizukuLifecycleWatcher.install(applicationContext)
 

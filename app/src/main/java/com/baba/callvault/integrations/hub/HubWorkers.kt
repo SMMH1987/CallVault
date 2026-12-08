@@ -210,6 +210,17 @@ class HubCallLogWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker
 class HubUploadWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, params) {
 
     override suspend fun doWork(): Result {
+        val r = upload()
+        // Finished either way (sent, duplicate, refused, gave up): no longer waiting to upload.
+        if (r !is Result.Retry) inputData.getString(KEY_NAME)?.let {
+            forget(applicationContext, it)
+            applicationContext.getSharedPreferences(DONE, Context.MODE_PRIVATE).edit { putLong(it, System.currentTimeMillis()) }
+        }
+        else AppLogger.i(TAG, "'${inputData.getString(KEY_NAME)}' waits to upload (attempt ${runAttemptCount + 1})")
+        return r
+    }
+
+    private suspend fun upload(): Result {
         val name = inputData.getString(KEY_NAME) ?: return Result.failure()
         val uri = inputData.getString(KEY_URI)?.toUri() ?: return Result.failure()
         val mime = when (name.substringAfterLast('.', "").lowercase()) {
@@ -320,17 +331,105 @@ class HubUploadWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(
         private const val MAX_ATTEMPTS = 30
         private const val IDS = "hub_call_ids"
 
+        /** Files waiting to reach the hub: name -> "uri\tmime". Lets a network change retry them at once. */
+        private const val PENDING = "hub_upload_pending"
+        /** Files whose upload ended for good (sent, duplicate, personal call, gave up): never swept again. */
+        private const val DONE = "hub_upload_done"
+        @Volatile private var lastKick = 0L
+
         fun enqueue(context: Context, name: String, uri: Uri, mimeType: String) {
-            val prefs = AppPreferences(context)
-            val network = if (prefs.isAvanegarWifiOnly()) NetworkType.UNMETERED else NetworkType.CONNECTED
-            val request = OneTimeWorkRequestBuilder<HubUploadWorker>()
-                .setInputData(workDataOf(KEY_NAME to name, KEY_URI to uri.toString(), KEY_MIME to mimeType))
-                .setConstraints(Constraints.Builder().setRequiredNetworkType(network).build())
-                .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
+            context.getSharedPreferences(PENDING, Context.MODE_PRIVATE).edit { putString(name, "$uri\t$mimeType") }
+            WorkManager.getInstance(context).enqueueUniqueWork("hub_upload:$name", ExistingWorkPolicy.KEEP,
+                request(context, name, uri.toString(), mimeType))
+            HubCallLogWorker.syncNow(context)
+        }
+
+        /**
+         * LINEAR, not exponential: A56 8 Dec 2026, after a few dropped uploads the next try of 12 calls was
+         * 2 h 08 min away (30 s doubling), and a working network did not bring it closer. Now attempt n
+         * waits n minutes, and [retryWaitingNow] restarts waiting files when the network comes back.
+         */
+        private fun request(context: Context, name: String, uri: String, mime: String) =
+            OneTimeWorkRequestBuilder<HubUploadWorker>()
+                .setInputData(workDataOf(KEY_NAME to name, KEY_URI to uri, KEY_MIME to mime))
+                .setConstraints(Constraints.Builder().setRequiredNetworkType(
+                    if (AppPreferences(context).isAvanegarWifiOnly()) NetworkType.UNMETERED else NetworkType.CONNECTED).build())
+                .setBackoffCriteria(BackoffPolicy.LINEAR, 60, TimeUnit.SECONDS)
                 .addTag(TAG)
                 .build()
-            WorkManager.getInstance(context).enqueueUniqueWork("hub_upload:$name", ExistingWorkPolicy.KEEP, request)
-            HubCallLogWorker.syncNow(context)
+
+        internal fun forget(context: Context, name: String) =
+            context.getSharedPreferences(PENDING, Context.MODE_PRIVATE).edit { remove(name) }
+
+        /**
+         * A new network (Wi-Fi, mobile data, VPN on or off) or the app opening: every file that is
+         * WAITING after a failed try is tried again now instead of at its backoff time. A file being sent
+         * right now is left alone. At most once a minute.
+         */
+        fun retryWaitingNow(context: Context) {
+            val now = android.os.SystemClock.elapsedRealtime()
+            if (now - lastKick < 60_000) return
+            lastKick = now
+            val wm = WorkManager.getInstance(context)
+            catchUp(context)
+            val pending = context.getSharedPreferences(PENDING, Context.MODE_PRIVATE).all
+            var kicked = 0
+            for ((name, v) in pending) {
+                val (uri, mime) = (v as? String)?.split('\t', limit = 2)?.takeIf { it.size == 2 } ?: continue
+                val infos = runCatching { wm.getWorkInfosForUniqueWork("hub_upload:$name").get() }.getOrNull() ?: continue
+                val info = infos.lastOrNull()
+                when {
+                    info == null -> { wm.enqueueUniqueWork("hub_upload:$name", ExistingWorkPolicy.KEEP, request(context, name, uri, mime)); kicked++ }
+                    info.state == androidx.work.WorkInfo.State.ENQUEUED && info.runAttemptCount > 0 -> {
+                        wm.enqueueUniqueWork("hub_upload:$name", ExistingWorkPolicy.REPLACE, request(context, name, uri, mime)); kicked++
+                    }
+                    info.state.isFinished -> forget(context, name)
+                }
+            }
+            if (kicked > 0) AppLogger.i(TAG, "network changed: $kicked waiting upload(s) restarted now")
+        }
+
+        /**
+         * Recordings of the last [CATCH_UP_DAYS] days that never reached the hub (not in the sent list)
+         * join the waiting list: this also rescues files queued by an older build, whose jobs carry no
+         * entry in [PENDING]. The hub de-duplicates by SHA-256, so a file sent twice is stored once.
+         */
+        private fun catchUp(context: Context) = runCatching {
+            val prefs = AppPreferences(context)
+            if (!prefs.isAvanegarUploadEnabled() || !HubClient.isHubToken(prefs.getAvanegarDeviceKey())) return@runCatching
+            val folder = prefs.getRecordingFolderUri() ?: return@runCatching
+            val sent = context.getSharedPreferences(IDS, Context.MODE_PRIVATE)
+            val pending = context.getSharedPreferences(PENDING, Context.MODE_PRIVATE)
+            val done = context.getSharedPreferences(DONE, Context.MODE_PRIVATE)
+            val since = System.currentTimeMillis() - CATCH_UP_DAYS * 86_400_000L
+            var added = 0
+            DocumentFile.fromTreeUri(context, folder)?.listFiles()?.forEach { f ->
+                val n = f.name ?: return@forEach
+                val ext = n.substringAfterLast('.', "").lowercase()
+                if (ext !in AUDIO_EXT || f.lastModified() < since) return@forEach
+                if (sent.contains(n) || pending.contains(n) || done.contains(n)) return@forEach
+                pending.edit { putString(n, "${f.uri}\t${f.type ?: "application/octet-stream"}") }
+                added++
+            }
+            if (added > 0) AppLogger.i(TAG, "catch-up: $added recording(s) of the last $CATCH_UP_DAYS days not on the hub yet")
+        }.onFailure { AppLogger.w(TAG, "catch-up failed: ${it.message}") }
+
+        private const val CATCH_UP_DAYS = 3
+        private val AUDIO_EXT = setOf("m4a", "mp4", "ogg", "opus", "wav", "amr", "aac", "mp3")
+
+        /** Watches the default network while the app process lives; each new network restarts waiting uploads. */
+        fun watchNetwork(context: Context) {
+            val app = context.applicationContext
+            val cm = app.getSystemService(android.net.ConnectivityManager::class.java) ?: return
+            runCatching {
+                cm.registerDefaultNetworkCallback(object : android.net.ConnectivityManager.NetworkCallback() {
+                    override fun onAvailable(network: android.net.Network) {
+                        java.util.concurrent.Executors.newSingleThreadExecutor().execute {
+                            runCatching { retryWaitingNow(app) }.onFailure { AppLogger.w(TAG, "retry kick failed: ${it.message}") }
+                        }
+                    }
+                })
+            }.onFailure { AppLogger.w(TAG, "network watch not available: ${it.message}") }
         }
 
         /** The hub's call id for a recording sent from this phone, for opening its summary. */
