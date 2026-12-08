@@ -10,73 +10,108 @@ package com.baba.callvault.utils
 
 import android.content.Context
 import java.io.File
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import java.util.concurrent.Executors
+import java.util.zip.GZIPInputStream
+import java.util.zip.GZIPOutputStream
 
 /**
  * Always-on journal of the voice secretary's own log lines (tags CV:Sec*, CV:StaffAlarm).
  *
  * Why: on the A56 (8 Dec 2026) a call opened its secretary session 38 s after the ring instead of
  * 16-17 s and the secretary never spoke, but logcat had already been overwritten (about an hour of
- * history) and the opt-in log file was off, so the cause could not be found. These lines are few
- * (a few hundred per call), already redacted by [AppLogger], and are what every secretary report needs.
+ * history) and the opt-in log file was off, so the cause could not be found.
  *
- * Two files of [MAX_BYTES] each (current + .1), so the last ~1 MB is kept, which is many calls.
- * Every method swallows its own failures: a diagnostic must never break the app.
+ * One file per day in files/secretary-journal/ (yyyyMMdd.log), kept [KEEP_DAYS] days (Siax 8 Dec 2026:
+ * "keep it longer"). Past days are gzip-compressed: these lines are repetitive text and shrink about
+ * 8-10x. Measured size ⚪: about 140 bytes a line, ~230 lines for a 3-minute call = ~32 KB per call;
+ * at 20 secretary calls a day that is ~0.65 MB a day, ~19 MB raw or ~2-3 MB compressed for 30 days.
+ * [MAX_TOTAL_BYTES] is a hard ceiling whatever the call volume: the oldest days go first.
+ *
+ * Lines arrive already redacted by [AppLogger]. Every method swallows its own failures: a diagnostic
+ * must never break the app.
  */
 object SecretaryJournal {
 
-    const val MAX_BYTES = 512L * 1024
+    const val KEEP_DAYS = 30
+    const val MAX_TOTAL_BYTES = 30L * 1024 * 1024
     private val TAGS = listOf("CV:Sec", "CV:StaffAlarm")
 
-    @Volatile private var file: File? = null
-    @Volatile private var bytes = 0L
+    @Volatile private var dir: File? = null
+    @Volatile private var today: String = ""
+
+    /** Lines come from the audio and call threads: the disk work happens on one background thread. */
+    private val writer = Executors.newSingleThreadExecutor { r -> Thread(r, "secretary-journal").apply { isDaemon = true } }
 
     fun init(context: Context) {
-        runCatching { open(File(context.filesDir, "secretary-journal.log")) }
+        runCatching { open(File(context.filesDir, "secretary-journal")) }
+        runCatching { writer.execute { tidy() } }
     }
 
-    internal fun open(f: File) {
-        file = f
-        bytes = if (f.exists()) f.length() else 0L
+    internal fun open(d: File) {
+        d.mkdirs()
+        dir = d
+        today = ""
     }
 
     fun wants(tag: String): Boolean = TAGS.any { tag.startsWith(it) }
 
-    /** Lines come from the audio and call threads: the disk write happens on one background thread. */
-    private val writer = Executors.newSingleThreadExecutor { r -> Thread(r, "secretary-journal").apply { isDaemon = true } }
-
     fun record(tag: String, line: String) {
-        if (!wants(tag) || file == null) return
+        if (!wants(tag) || dir == null) return
         runCatching { writer.execute { write(line) } }
     }
 
+    internal fun day(now: Long = System.currentTimeMillis()): String = SimpleDateFormat("yyyyMMdd", Locale.US).format(Date(now))
+
     @Synchronized
-    internal fun write(line: String) {
-        val f = file ?: return
+    internal fun write(line: String, now: Long = System.currentTimeMillis()) {
+        val d = dir ?: return
         runCatching {
-            if (bytes >= MAX_BYTES) {
-                val old = File(f.path + ".1")
-                old.delete()
-                f.renameTo(old)
-                bytes = 0
+            val name = day(now)
+            if (name != today) {
+                today = name
+                tidy(now)              // a new day: compress yesterday, drop what is too old
             }
-            val data = (line + "\n").toByteArray()
-            f.appendBytes(data)
-            bytes += data.size
+            File(d, "$name.log").appendText(line + "\n")
+        }
+    }
+
+    /** Compresses past days, deletes days older than [KEEP_DAYS], then the oldest until under the ceiling. */
+    @Synchronized
+    internal fun tidy(now: Long = System.currentTimeMillis()) {
+        val d = dir ?: return
+        runCatching {
+            val current = day(now)
+            d.listFiles { f -> f.name.endsWith(".log") && f.name.removeSuffix(".log") != current }?.forEach { f ->
+                val gz = File(d, f.name + ".gz")
+                GZIPOutputStream(gz.outputStream()).use { out -> f.inputStream().use { it.copyTo(out) } }
+                f.delete()
+            }
+            val oldest = day(now - KEEP_DAYS * 86_400_000L)
+            val files = (d.listFiles()?.toList() ?: emptyList()).sortedBy { it.name }
+            files.filter { it.name.take(8) < oldest }.forEach { it.delete() }
+            var left = files.filter { it.exists() }
+            while (left.sumOf { it.length() } > MAX_TOTAL_BYTES && left.size > 1) {
+                left.first().delete()
+                left = left.drop(1)
+            }
         }
     }
 
     @Synchronized
     fun clear() {
-        val f = file ?: return
-        runCatching { File(f.path + ".1").delete(); f.delete(); bytes = 0 }
+        runCatching { dir?.listFiles()?.forEach { it.delete() } }
     }
 
-    /** Both files, oldest first, or null when nothing was written yet. */
+    /** The last [days] days, oldest first (compressed days unpacked), or null when nothing was written. */
     @Synchronized
-    fun readForReport(): String? = runCatching {
-        val f = file ?: return null
-        val text = listOf(File(f.path + ".1"), f).filter { it.exists() }.joinToString("") { it.readText() }
+    fun readForReport(days: Int = 2): String? = runCatching {
+        val d = dir ?: return null
+        val text = (d.listFiles()?.toList() ?: emptyList()).sortedBy { it.name }.takeLast(days).joinToString("") { f ->
+            if (f.name.endsWith(".gz")) GZIPInputStream(f.inputStream()).bufferedReader().use { it.readText() } else f.readText()
+        }
         text.ifBlank { null }
     }.getOrNull()
 }
