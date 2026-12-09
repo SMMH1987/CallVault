@@ -551,11 +551,13 @@ private fun TranscriptLayers(call: Cases.Call, detail: JSONObject?, start: Trans
     LaunchedEffect(call.key) {
         phoneText = call.recordingName?.let { n -> runCatching { LibraryText.transcriptText(context, n, null) }.getOrNull() }
     }
+    val customerLabel = stringResource(R.string.call_side_customer)
+    val staffLabel = stringResource(R.string.call_side_staff)
     val online = remember(detail) {
         val turns = detail?.optJSONArray("turns") ?: return@remember null
         (0 until turns.length()).joinToString("\n") { i ->
             val t = turns.getJSONObject(i)
-            val who = if (t.optString("side") == "customer") context.getString(R.string.call_side_customer) else context.getString(R.string.call_side_staff)
+            val who = if (t.optString("side") == "customer") customerLabel else staffLabel
             "$who: " + t.optString("text_clean").ifBlank { t.optString("text") }
         }.ifBlank { null }
     }
