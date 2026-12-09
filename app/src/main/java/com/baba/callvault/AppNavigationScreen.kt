@@ -273,7 +273,7 @@ fun AppNavigationScreen(
                 // (open), selection mode's and the open recording's are all composed below this one.
                 // Deliberately inside the Home branch — during onboarding there are no sections, and
                 // a handler registered out there would swallow back on the wizard.
-                BackHandler(enabled = section != HomeSection.Hub) { goToSection(HomeSection.Hub) }
+                BackHandler(enabled = section != HomeSection.Cases) { goToSection(HomeSection.Cases) }
 
                 SettingsSidebar(
                     drawerState = drawerState,

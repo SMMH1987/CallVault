@@ -195,7 +195,6 @@ fun CasesListScreen(
     CvScaffold(
         modifier = modifier.fillMaxSize(),
         title = stringResource(R.string.cases_title),
-        onBack = onBack,
         actions = { RowHelpButton(stringResource(R.string.cases_title), stringResource(R.string.cases_help)) },
     ) { pad ->
         LazyColumn(
