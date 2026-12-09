@@ -98,6 +98,8 @@ internal object LiveSecretary {
                 fail("هسته در دسترس نیست: ${e.message}"); return@execute
             }
             SecretaryTiming.stage("hub_session_ready")
+            SecretaryTiming.playbook(session.playbookVersion)
+            SecretaryTiming.features(session.features.filterValues { it }.keys.sorted())
             val keys = session.speech
             if (keys == null) { fail("روی هسته کلید سرویس گفتار تنظیم نشده؛ منشی صوتی بدون آن کار نمی‌کند"); return@execute }
             // The panel over the call screen: get its permission now, while it still rings.
@@ -106,6 +108,7 @@ internal object LiveSecretary {
             VoiceCache.init(app)
             val out = AudioPlayback(app, route)
             val voice = SonioxMouth(keys, out)
+            voice.cacheFirst = session.features["audio_cache"] == true
             if (!voice.ready()) {
                 voice.release()
                 fail("سرویس گفتار در دسترس نبود؛ منشی جواب نداد و گوشی برای همکار زنگ می‌خورد"); return@execute
@@ -155,10 +158,13 @@ internal object LiveSecretary {
             onPartial = { t -> loop.execute { e.onPartial(t) } },
             onFinal = { t -> loop.execute { e.onFinal(t) } },
             onError = { msg -> loop.execute { _ui.value = _ui.value.copy(error = msg); e.earsFailed(msg) } })
+        ears.unsureBelow = (session.timers["unsure_below_pct"] ?: 0L).coerceIn(0L, 95L) / 100.0
         val brain = object : SecretaryEngine.Brain {
             override fun turn(text: String): SecretaryEngine.Reply {
                 val t0 = android.os.SystemClock.elapsedRealtime()
-                return hub.turn(session.id, text).also {
+                val unsure = ears.lastUnsure.filter { it in text }
+                if (unsure.isNotEmpty()) AppLogger.i("CV:SecTiming", "stt unsure words: ${unsure.size}")
+                return hub.turn(session.id, text, unsure).also {
                     SecretaryTiming.hub(android.os.SystemClock.elapsedRealtime() - t0)
                     if (it.action == "transfer") SecretaryTiming.handover("the model asked for a colleague (staff called)")
                 }
@@ -184,11 +190,14 @@ internal object LiveSecretary {
         e = SecretaryEngine(
             brain = brain, mouth = mouth, ears = ears,
             config = SecretaryEngine.CallBack.fill(
-                SecretaryEngine.Config(transferText = session.transferText.ifBlank { "شما را به همکارم وصل می‌کنم." }),
+                SecretaryEngine.Config.fromPlaybook(
+                    session.transferText.ifBlank { session.texts["transfer"] ?: "شما را به همکارم وصل می‌کنم." },
+                    session.texts, session.timers),
                 inHours = inWorkHours(app), ringStaff = inWorkHours(app) || offHoursAlert(app) == "ring",
-                phoneKnown = !callerPhone.isNullOrBlank(),
+                phoneKnown = !callerPhone.isNullOrBlank(), texts = session.texts,
             ),
             post = { loop.execute(it) }, background = { io.execute(it) }, clock = { System.currentTimeMillis() },
+            later = { ms, block -> loop.schedule(Runnable { block() }, ms, TimeUnit.MILLISECONDS) },
             onState = { s -> _ui.value = _ui.value.copy(state = s, running = !s.phase.finished, starting = false) },
             staff = object : SecretaryEngine.Staff {
                 override fun ring(on: Boolean) {

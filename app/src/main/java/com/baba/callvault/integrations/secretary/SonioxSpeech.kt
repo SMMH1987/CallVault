@@ -52,7 +52,7 @@ internal object Soniox {
  */
 internal object SpeechTuning {
     val STT_KEYS = listOf("endpoint_latency_adjustment_level", "endpoint_sensitivity", "max_endpoint_delay_ms",
-        "enable_agent_text_input", "context")
+        "enable_agent_text_input", "context", "language_hints_strict")
 
     fun sttDefaults(): JSONObject = JSONObject()
         .put("endpoint_latency_adjustment_level", 2)
@@ -72,6 +72,20 @@ internal class SonioxEars(
     private var socket: WebSocket? = null
     private val running = AtomicBoolean(false)
     private val finalText = StringBuilder()
+    /**
+     * Switch 'confirm_unsure': words of the last final sentence heard with confidence under [unsureBelow]
+     * (Soniox token confidence 0.0-1.0, docs.soniox.com/stt/concepts/confidence-scores). 0 = off.
+     */
+    @Volatile var unsureBelow = 0.0
+    @Volatile var lastUnsure: List<String> = emptyList()
+    private val unsure = ArrayList<String>()
+    private val word = StringBuilder()
+    private var wordMin = 1.0
+    private fun flushWord() {
+        val w = word.toString().trim()
+        if (w.isNotEmpty() && wordMin < unsureBelow) unsure += w
+        word.setLength(0); wordMin = 1.0
+    }
     /** Audio position sent so far, and when each 100 ms frame left: to measure the real STT lag. */
     @Volatile private var sentSamples = 0L
     private val sentAt = ArrayDeque<LongArray>()
@@ -233,6 +247,10 @@ internal class SonioxEars(
                 s == "<end>" -> end = true
                 t.optBoolean("is_final") -> {
                     finalText.append(s)
+                    if (unsureBelow > 0) {
+                        if (s.startsWith(" ")) flushWord()
+                        word.append(s); wordMin = minOf(wordMin, t.optDouble("confidence", 1.0))
+                    }
                     if (s.isNotBlank()) { SecretaryTiming.word(); t.optLong("end_ms", -1).takeIf { it > 0 }?.let { lastEndMs = it } }
                 }
                 else -> { live.append(s); if (s.isNotBlank()) SecretaryTiming.word() }
@@ -241,6 +259,7 @@ internal class SonioxEars(
         if (end && finalText.isNotBlank()) {
             val sentence = finalText.toString().trim()
             finalText.setLength(0)
+            flushWord(); lastUnsure = unsure.toList(); unsure.clear()
             SecretaryTiming.final()
             if (lastEndMs > 0) {
                 val lag = lagMs(lastEndMs) ?: -1
@@ -297,6 +316,12 @@ internal class SonioxMouth(
 
     @Volatile private var socket: WebSocket? = null
     @Volatile private var generation = 0
+    /**
+     * Switch 'audio_cache' (off by default): a fixed sentence already saved on the phone plays at once from
+     * the saved copy, without asking the speech service (PolyAI audio caching). Off: the saved copy is
+     * only a fallback when the service fails, as before.
+     */
+    @Volatile var cacheFirst = false
 
     /**
      * A TTS socket opened ahead of time, so a sentence does not wait for the TLS + WebSocket handshake
@@ -364,6 +389,16 @@ internal class SonioxMouth(
     override fun say(text: String, onDone: (String?) -> Unit) = say(text, onDone, retried = false)
 
     private fun say(text: String, onDone: (String?) -> Unit, retried: Boolean) {
+        if (cacheFirst && VoiceCache.worthKeeping(text)) {
+            VoiceCache.get(keys.voice, playback.sampleRate, text)?.let { saved ->
+                val g = ++generation
+                AppLogger.i("CV:SecTiming", "tts: fixed sentence from the phone's saved copy")
+                playback.begin()
+                SecretaryTiming.sayStarted(); SecretaryTiming.firstAudio()
+                Thread({ playback.write(saved); playback.drain(); if (g == generation) onDone(null) }, "secretary-tts-cached").start()
+                return
+            }
+        }
         val gen = ++generation
         val done = AtomicBoolean(false)
         val pcm = java.io.ByteArrayOutputStream()

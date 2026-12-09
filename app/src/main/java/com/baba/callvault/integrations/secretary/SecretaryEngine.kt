@@ -39,6 +39,8 @@ class SecretaryEngine(
     private val clock: () -> Long,
     private val onState: (State) -> Unit,
     private val staff: Staff = Staff.NONE,
+    /** Run [block] after [ms] on the engine's thread; null = only the 1 s [tick] (tests and old callers). */
+    private val later: ((ms: Long, block: () -> Unit) -> Unit)? = null,
 ) {
     enum class Phase { IDLE, GREETING, LISTENING, THINKING, SPEAKING, CALLING_STAFF, TRANSFERRED, ENDED;
         val finished get() = this == TRANSFERRED || this == ENDED
@@ -60,7 +62,11 @@ class SecretaryEngine(
         val callbackReason: String? = null,
     )
 
-    data class Reply(val say: String, val action: String, val orderComplete: Boolean)
+    /**
+     * [listenExtraMs]: wait this much longer after the caller's sentence before asking the hub, because the
+     * secretary just asked for a number or an address (hub switch 'patient_listen'; PolyAI turn-taking).
+     */
+    data class Reply(val say: String, val action: String, val orderComplete: Boolean, val listenExtraMs: Long = 0)
 
     /** The hub side: one call per customer sentence. */
     interface Brain {
@@ -121,20 +127,23 @@ class SecretaryEngine(
          * («ممنون که پشت خط ماندید») or nobody was rung at all (off hours); [phoneKnown] whether we may
          * say «شماره‌تان را ثبت کردم» or must ask for the number.
          */
-        fun fill(c: Config, inHours: Boolean, ringStaff: Boolean, phoneKnown: Boolean): Config {
-            val w = if (inHours) IN_HOURS else OFF_HOURS
+        fun fill(c: Config, inHours: Boolean, ringStaff: Boolean, phoneKnown: Boolean,
+                 texts: Map<String, String> = emptyMap()): Config {
+            /** The hub's playbook sentence for [key] (in the company's tone), else the built-in one. */
+            fun t(key: String, fallback: String) = texts[key]?.takeIf { it.isNotBlank() } ?: fallback
+            val w = if (inHours) t("when_in_hours", IN_HOURS) else t("when_off_hours", OFF_HOURS)
             val waited = ringStaff
             val noStaff = when {
                 waited && phoneKnown -> c.noStaffText
-                waited -> NO_STAFF_HIDDEN
-                phoneKnown -> OFF_NO_STAFF
-                else -> OFF_NO_STAFF_HIDDEN
+                waited -> t("no_staff_hidden", NO_STAFF_HIDDEN)
+                phoneKnown -> t("off_no_staff", OFF_NO_STAFF)
+                else -> t("off_no_staff_hidden", OFF_NO_STAFF_HIDDEN)
             }
-            val taken = if (waited) c.messageTakenText else OFF_TAKEN
+            val taken = if (waited) c.messageTakenText else t("off_taken", OFF_TAKEN)
             val sorry = when {
-                !phoneKnown -> SORRY_HIDDEN
+                !phoneKnown -> t("sorry_hidden", SORRY_HIDDEN)
                 waited -> c.sorryText
-                else -> OFF_SORRY
+                else -> t("off_sorry", OFF_SORRY)
             }
             fun f(t: String) = t.replace("{when}", w)
             return c.copy(staffOnSite = ringStaff, noStaffText = f(noStaff), messageTakenText = f(taken), sorryText = f(sorry))
@@ -161,7 +170,40 @@ class SecretaryEngine(
         val bargeInChars: Int = 3,
         val silenceMs: Long = 12_000,
         val maxReprompts: Int = 1,
-    )
+        /** Switch 'filler' (off = 0): no hub answer after this long, say [fillerText] once (PolyAI filler phrases). */
+        val fillerAfterMs: Long = 0,
+        val fillerText: String = "",
+        /** Switch 'backchannel' (off by default): a short «اوهوم» once while the caller talks long (Retell backchannel). */
+        val backchannel: Boolean = false,
+        val backchannelText: String = "",
+    ) {
+        companion object {
+            /**
+             * The call's sentences and timings from the hub's secretary playbook (one file for all the
+             * secretary's logic, in the company's tone; Siax 8 Dec 2026). Anything missing keeps the
+             * built-in value, so an older hub still works.
+             */
+            fun fromPlaybook(transferText: String, texts: Map<String, String>, timers: Map<String, Long>): Config {
+                val d = Config(transferText = transferText)
+                fun t(key: String, fallback: String) = texts[key]?.takeIf { it.isNotBlank() } ?: fallback
+                fun ms(key: String, fallback: Long) = timers[key]?.takeIf { it > 0 } ?: fallback
+                return d.copy(
+                    repromptText = t("reprompt", d.repromptText), holdText = t("hold", d.holdText),
+                    holdAgainText = t("hold_again", d.holdAgainText), staffHereText = t("staff_here", d.staffHereText),
+                    noStaffText = t("no_staff", d.noStaffText), messageTakenText = t("message_taken", d.messageTakenText),
+                    sorryText = t("sorry", d.sorryText), noInputText = t("no_input", d.noInputText),
+                    staffWaitMs = ms("staff_wait_ms", d.staffWaitMs), holdRepeatMs = ms("hold_repeat_ms", d.holdRepeatMs),
+                    silenceMs = ms("silence_ms", d.silenceMs),
+                    bargeInChars = ms("barge_in_chars", d.bargeInChars.toLong()).toInt(),
+                    maxReprompts = timers["max_reprompts"]?.toInt()?.takeIf { it >= 0 } ?: d.maxReprompts,
+                    fillerAfterMs = timers["filler_after_ms"]?.takeIf { it > 0 } ?: 0L,
+                    fillerText = t("filler", ""),
+                    backchannel = timers["backchannel"] == 1L,
+                    backchannelText = t("backchannel", ""),
+                )
+            }
+        }
+    }
 
     private var state = State()
     private var pending = StringBuilder()
@@ -180,13 +222,24 @@ class SecretaryEngine(
     private var mouthOk = true
     /** Nobody answered the hand-over: the secretary now only takes a message, it never transfers again. */
     private var messageMode = false
+    /** Filler: when the current question went to the hub, and whether «یه لحظه…» was already said for it. */
+    private var askedAt = 0L
+    private var askNo = 0
+    private var fillerSaid = false
+    private var fillerPlaying = false
+    /** Patient listening: extra wait for the next answer, and a token so only the latest wait releases it. */
+    private var listenExtraMs = 0L
+    private var holdToken = 0
+    /** Backchannel: when the current partial sentence started, and whether one «اوهوم» was said for it. */
+    private var partialSince = NO_TIME
+    private var backchannelSaid = false
 
     val current: State get() = state
 
     /** Sentences that are the same in every call: worth saving as audio for when the voice service fails. */
     fun fixedPhrases(greeting: String): Set<String> = setOf(greeting, config.transferText, config.repromptText,
         config.holdText, config.holdAgainText, config.staffHereText, config.noStaffText, config.messageTakenText,
-        config.sorryText, config.noInputText).filter { it.isNotBlank() }.toSet()
+        config.sorryText, config.noInputText, config.fillerText, config.backchannelText).filter { it.isNotBlank() }.toSet()
 
     fun start(greeting: String) {
         if (state.phase != Phase.IDLE) return
@@ -200,7 +253,11 @@ class SecretaryEngine(
         if (state.phase.finished) return
         val t = text.trim()
         if (t.isNotEmpty()) lastHeardAt = clock()
+        if (t.isEmpty()) partialSince = NO_TIME else if (partialSince == NO_TIME) partialSince = clock()
         if (state.phase == Phase.CALLING_STAFF) { update(state.copy(partial = t)); return }
+        // still talking while we hold for a number or an address: keep holding
+        if (state.phase == Phase.LISTENING && pending.isNotEmpty() && t.isNotEmpty()) holdFor(listenExtraMs)
+        maybeBackchannel(t)
         if ((state.phase == Phase.SPEAKING || state.phase == Phase.GREETING) && t.length >= config.bargeInChars) {
             utterance++
             mouth.stop()
@@ -215,11 +272,17 @@ class SecretaryEngine(
         if (t.isEmpty() || state.phase.finished || state.phase == Phase.IDLE) return
         lastHeardAt = clock()
         reprompts = 0
+        partialSince = NO_TIME; backchannelSaid = false
         update(state.copy(lines = state.lines + Line(Speaker.CUSTOMER, t), partial = ""))
         when (state.phase) {
             Phase.THINKING, Phase.CALLING_STAFF -> { if (pending.isNotEmpty()) pending.append(' '); pending.append(t) }
             Phase.SPEAKING, Phase.GREETING -> { utterance++; mouth.stop(); ask(t) }
-            else -> ask(t)
+            else -> if (listenExtraMs > 0 && later != null) {
+                // Patient: a number or an address often comes in pieces («۰۹۱۲… ۳۴۵…»); wait a little for the rest.
+                if (pending.isNotEmpty()) pending.append(' ')
+                pending.append(t)
+                holdFor(listenExtraMs)
+            } else ask(t)
         }
     }
 
@@ -271,8 +334,38 @@ class SecretaryEngine(
         callStaff(sayHold = true)
     }
 
+    private fun holdFor(ms: Long) {
+        val token = ++holdToken
+        later?.invoke(ms) { releaseHold(token) }
+    }
+
+    private fun releaseHold(token: Int) {
+        if (token != holdToken || state.phase != Phase.LISTENING || pending.isEmpty()) return
+        val t = pending.toString(); pending = StringBuilder()
+        ask(t)
+    }
+
+    private fun maybeFiller(no: Int) {
+        if (no != askNo || state.phase != Phase.THINKING || fillerSaid || !mouthOk) return
+        if (config.fillerAfterMs <= 0 || config.fillerText.isBlank() || clock() - askedAt < config.fillerAfterMs) return
+        fillerSaid = true
+        fillerPlaying = true
+        val id = ++utterance
+        update(state.copy(lines = state.lines + Line(Speaker.AGENT, config.fillerText)))
+        mouth.say(config.fillerText) { post { if (id == utterance) fillerPlaying = false } }
+    }
+
+    private fun maybeBackchannel(t: String) {
+        if (!config.backchannel || config.backchannelText.isBlank() || backchannelSaid || !mouthOk) return
+        if (state.phase != Phase.LISTENING || t.length < BACKCHANNEL_CHARS || partialSince == NO_TIME) return
+        if (clock() - partialSince < BACKCHANNEL_AFTER_MS) return
+        backchannelSaid = true
+        mouth.say(config.backchannelText) { }
+    }
+
     /** Called about once a second: re-prompts after silence, then gives up; rings the staff, then takes a message. */
     fun tick() {
+        if (state.phase == Phase.THINKING) { maybeFiller(askNo); return }
         if (state.phase == Phase.CALLING_STAFF) {
             val now = clock()
             if (now - callingSince >= config.staffWaitMs) { staff.ring(false); update(state.copy(callbackReason = "no_answer")); staffMissed() }
@@ -299,6 +392,10 @@ class SecretaryEngine(
     private var finishAfterSpeaking: String? = null
 
     private fun ask(text: String) {
+        listenExtraMs = 0
+        askedAt = clock(); fillerSaid = false
+        val no = ++askNo
+        if (config.fillerAfterMs > 0) later?.invoke(config.fillerAfterMs) { maybeFiller(no) }
         update(state.copy(phase = Phase.THINKING))
         background {
             val reply = runCatching { brain.turn(text) }
@@ -308,6 +405,8 @@ class SecretaryEngine(
 
     private fun onReply(result: Result<Reply>) {
         if (state.phase != Phase.THINKING) return            // taken over or hung up meanwhile
+        // the real answer never plays over «یه لحظه…»: the filler stops first
+        if (fillerPlaying) { fillerPlaying = false; utterance++; mouth.stop() }
         val err = result.exceptionOrNull()?.message
         if (err != null) update(state.copy(error = err))
         val ok = result.getOrNull()?.takeIf { it.say.isNotBlank() && it.action in ACTIONS }
@@ -322,6 +421,7 @@ class SecretaryEngine(
         if (messageMode && r.action == "end" && !r.orderComplete) finishAfterSpeaking = "callback"
         nextAction = r.action
         nextOrderComplete = r.orderComplete
+        listenExtraMs = r.listenExtraMs.coerceIn(0, MAX_LISTEN_EXTRA_MS)
         speak(r.say, Phase.SPEAKING)
     }
 
@@ -416,5 +516,14 @@ class SecretaryEngine(
 
     private fun update(s: State) { state = s; onState(s) }
 
-    companion object { val ACTIONS = setOf("continue", "transfer", "end") }
+    companion object {
+        val ACTIONS = setOf("continue", "transfer", "end")
+        /** Never wait more than this for the rest of a number, whatever the hub says. */
+        const val MAX_LISTEN_EXTRA_MS = 3_000L
+        /** Backchannel only for a long turn: this many characters of live text, talking for this long. */
+        const val BACKCHANNEL_CHARS = 60
+        const val BACKCHANNEL_AFTER_MS = 4_000L
+        /** "No time yet" (a clock may start at 0, so 0 cannot mean none). */
+        private const val NO_TIME = Long.MIN_VALUE
+    }
 }

@@ -374,7 +374,7 @@ object AppLogger {
                 }
 
                 SecretaryJournal.readForReport()?.let { journal ->
-                    writer.println("--- Secretary journal (always on; last ~1 MB of secretary lines) ---")
+                    writer.println("--- Secretary journal (always on; last 2 days shown, 30 days kept on the phone) ---")
                     writer.println(journal.trimEnd())
                     writer.println("===========================================")
                     writer.println()
