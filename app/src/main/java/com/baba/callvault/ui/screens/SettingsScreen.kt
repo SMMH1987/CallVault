@@ -3349,17 +3349,22 @@ internal fun NavigationRow(
     }
 }
 
-/** «؟» beside a row: its full explanation opens in a popup, so the menu shows titles only. */
+/** «؟» beside a row: its full explanation opens in a bottom sheet, so the menu shows titles only. */
 @Composable
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 internal fun RowHelpButton(title: String, help: String) {
+    // Locked design «الف» (9 Dec): the ? opens a bottom sheet, not a dialog, so the
+    // screen stays visible behind the explanation (Material 3 modal bottom sheet).
     var open by remember { mutableStateOf(false) }
     if (open) {
-        AlertDialog(
-            onDismissRequest = { open = false },
-            title = { Text(title) },
-            text = { Text(help, modifier = Modifier.verticalScroll(rememberScrollState())) },
-            confirmButton = { TextButton(onClick = { open = false }) { Text(stringResource(R.string.settings_help_ok)) } }
-        )
+        androidx.compose.material3.ModalBottomSheet(onDismissRequest = { open = false }) {
+            Column(Modifier.padding(horizontal = 24.dp).padding(bottom = 24.dp).verticalScroll(rememberScrollState())) {
+                Text(title, style = MaterialTheme.typography.titleMedium)
+                Text(help, modifier = Modifier.padding(top = 8.dp))
+                androidx.compose.material3.Button(onClick = { open = false },
+                    modifier = Modifier.fillMaxWidth().padding(top = 16.dp)) { Text(stringResource(R.string.settings_help_ok)) }
+            }
+        }
     }
     IconButton(onClick = { open = true }, modifier = Modifier.size(32.dp)) {
         Text("؟", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
