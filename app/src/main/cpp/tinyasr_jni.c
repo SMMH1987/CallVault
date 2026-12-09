@@ -9,6 +9,7 @@
 #define _GNU_SOURCE
 #include <android/log.h>
 #include <jni.h>
+#include <malloc.h>
 #include <sched.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -109,6 +110,11 @@ JNIEXPORT void JNICALL
 Java_com_baba_callvault_transcription_TinyAsrNative_free(JNIEnv *env, jobject thiz, jlong m) {
     (void)env; (void)thiz;
     tinyasr_free((tinyasr_models *)(intptr_t)m);
+#ifdef M_PURGE
+    /* Hand the freed model memory back to the system now (bionic keeps it otherwise), so the app's
+     * memory falls back after each job instead of staying at its peak (A56 bench, 9 Dec). */
+    mallopt(M_PURGE, 0);
+#endif
 }
 
 JNIEXPORT jlong JNICALL

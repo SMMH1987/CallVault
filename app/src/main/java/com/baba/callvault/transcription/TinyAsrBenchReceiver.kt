@@ -34,7 +34,14 @@ class TinyAsrBenchReceiver : BroadcastReceiver() {
         CoroutineScope(Dispatchers.IO).launch {
             try {
                 val picked = RecordingCatalog.all(context)
-                    .filter { it.localUri != null && (it.durationSeconds ?: 0L) >= minS }
+                    .filter { it.localUri != null }
+                    // The catalog's duration is often unknown: measure the file when it is.
+                    .filter { r ->
+                        val s = r.durationSeconds ?: runCatching {
+                            AudioDecoder.durationMs(context, android.net.Uri.parse(r.localUri)) / 1000
+                        }.getOrDefault(0L)
+                        s >= minS
+                    }
                     .take(count)
                 picked.forEach { TinyAsrWorker.enqueue(context.applicationContext, it.displayName, bench = true) }
                 AppLogger.i("CV:TinyAsr", "Bench queued ${picked.size} recording(s): ${picked.map { it.displayName }}")

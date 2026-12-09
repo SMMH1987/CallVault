@@ -122,6 +122,8 @@ object TinyAsrEngine {
                 Result(lines.sortedBy { it.startMs }, durationMs, channels, loadMs, model.id, langs)
             } finally {
                 TinyAsrNative.free(m)
+                // The per-channel audio copies are large Java arrays: let them go before the next job.
+                System.gc()
             }
         } finally {
             isRunning = false
