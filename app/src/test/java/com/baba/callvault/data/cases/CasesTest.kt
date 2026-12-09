@@ -30,6 +30,14 @@ class CasesTest {
         assertEquals("x.m4a", first.calls[0].recordingName)
     }
 
+    @Test fun `hub copy without a number stays in the phone's case`() {
+        val hub = listOf(call("hub:a", null, 3 * day, hub = "a"))
+        val local = listOf(call("rec:x", "09121234567", 3 * day, rec = "x.m4a"), call("rec:y", "09121234567", 2 * day, rec = "y.m4a"))
+        val cases = Cases.build(hub, local) { if (it == "x.m4a") "a" else null }
+        assertEquals(1, cases.size)
+        assertEquals(2, cases[0].calls.size)
+    }
+
     @Test fun `calls without a number are not lumped together`() {
         val cases = Cases.build(listOf(call("hub:1", null, 1, hub = "1"), call("hub:2", null, 2, hub = "2")), emptyList()) { null }
         assertEquals(2, cases.size)

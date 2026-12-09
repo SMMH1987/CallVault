@@ -74,6 +74,10 @@ object Cases {
             val hub = id?.let { byHubId.remove(it) }
             merged += if (hub != null) hub.copy(
                 recordingName = local.recordingName,
+                // The phone's own number is the reliable key: the hub copy may
+                // carry no number or a masked one, which split one customer
+                // into several cases (5 calls offline, 1 online on the A56).
+                phone = local.phone ?: hub.phone,
                 contactName = hub.contactName ?: local.contactName,
                 talkSeconds = hub.talkSeconds ?: local.talkSeconds,
             ) else local
