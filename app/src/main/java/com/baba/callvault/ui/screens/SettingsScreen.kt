@@ -579,6 +579,13 @@ fun SettingsContent(
                     onToggle = { onToggleSection(SECTION_AVANEGAR) },
                 )
             }
+            // Next to the STT engine choice: which on-phone model reads which language (tinyasr).
+            if (tab == TAB_CONNECTION && FeatureFlags.isEnabled(AppModule.TRANSCRIPTION)) item {
+                SpeechModelsSection(
+                    expanded = openSection == SECTION_SPEECH_MODELS,
+                    onToggle = { onToggleSection(SECTION_SPEECH_MODELS) },
+                )
+            }
             if (tab == TAB_CONNECTION && FeatureFlags.isEnabled(AppModule.HUB_SYNC)) item {
                 WatchedFoldersSection(
                     expanded = openSection == SECTION_WATCHED,
@@ -841,6 +848,7 @@ private const val SECTION_RECORDING = "recording"
 private const val SECTION_STORAGE = "storage"
 private const val SECTION_AVANEGAR = "avanegar"
 private const val SECTION_WATCHED = "watched_folders"
+private const val SECTION_SPEECH_MODELS = "speech_models"
 private const val SECTION_AGENT = "agent"
 private const val SECTION_SMS = "sms"
 private const val SECTION_SECRETARY_LIVE = "secretary_live"

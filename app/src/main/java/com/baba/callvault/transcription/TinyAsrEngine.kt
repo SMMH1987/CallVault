@@ -44,7 +44,7 @@ object TinyAsrEngine {
 
     data class Line(val startMs: Long, val endMs: Long, val text: String, val speaker: String?)
 
-    data class Result(val lines: List<Line>, val audioMs: Long, val channels: Int, val loadMs: Long)
+    data class Result(val lines: List<Line>, val audioMs: Long, val channels: Int, val loadMs: Long, val modelId: String = "", val langs: String = "fa")
 
     private val dispatcher = Executors.newSingleThreadExecutor { r ->
         Thread(r, "cv-tinyasr").apply { isDaemon = true }
@@ -77,9 +77,10 @@ object TinyAsrEngine {
         isRunning = true
         try {
             val loadStart = System.nanoTime()
-            val m = TinyAsrNative.load(
-                ensureFile(context, MODEL).absolutePath, ensureFile(context, VAD).absolutePath, maxThreads,
-            )
+            // Which model and language(s): the per-language choice in Settings (TinyAsrModels).
+            val (model, langs) = TinyAsrModels.forCall(context)
+            val modelPath = if (model.builtIn) ensureFile(context, MODEL).absolutePath else model.path
+            val m = TinyAsrNative.load(modelPath, ensureFile(context, VAD).absolutePath, maxThreads)
             check(m != 0L) { "tinyasr could not load the model" }
             val loadMs = (System.nanoTime() - loadStart) / 1_000_000
             try {
@@ -110,7 +111,7 @@ object TinyAsrEngine {
                     else listOf(slice.audio to null)
                     val offset = if (single) 0L else slice.startMs
                     for ((audio, speaker) in tracks) {
-                        for ((s, e, t) in read(m, audio)) {
+                        for ((s, e, t) in read(m, audio, langs)) {
                             // Drop what the run-up already gave the previous slice (as ChunkPlan.stitch does).
                             if (!single && offset + e <= chunk.keepFromMs) continue
                             lines += Line(offset + s, offset + e, t, speaker)
@@ -118,7 +119,7 @@ object TinyAsrEngine {
                     }
                 }
                 AppLogger.i(TAG, "Read ${lines.size} line(s) from ${durationMs / 1000}s, $channels ch (model load $loadMs ms)")
-                Result(lines.sortedBy { it.startMs }, durationMs, channels, loadMs)
+                Result(lines.sortedBy { it.startMs }, durationMs, channels, loadMs, model.id, langs)
             } finally {
                 TinyAsrNative.free(m)
             }
@@ -127,13 +128,27 @@ object TinyAsrEngine {
         }
     }
 
+    /**
+     * The language codes a model file declares, or null when tinyasr cannot load it (not a model, or a
+     * model for another engine version). Loads and frees it on the engine's own thread.
+     */
+    suspend fun languagesOf(context: Context, file: File): List<String>? = withContext(dispatcher) {
+        val m = TinyAsrNative.load(file.absolutePath, ensureFile(context, VAD).absolutePath, 1)
+        if (m == 0L) return@withContext null
+        try {
+            (0 until TinyAsrNative.langCount(m)).mapNotNull { TinyAsrNative.lang(m, it) }
+        } finally {
+            TinyAsrNative.free(m)
+        }
+    }
+
     private fun deinterleave(pcm: ShortArray, length: Int, channel: Int): ShortArray =
         ShortArray(length / 2) { pcm[it * 2 + channel] }
 
     /** One buffer through tinyasr: each piece it returns becomes one line. */
-    private fun read(models: Long, audio: FloatArray): List<Triple<Long, Long, String>> {
+    private fun read(models: Long, audio: FloatArray, langs: String): List<Triple<Long, Long, String>> {
         if (audio.isEmpty()) return emptyList()
-        val f = TinyAsrNative.fileNew(models, audio, "fa", BEAM)
+        val f = TinyAsrNative.fileNew(models, audio, langs, BEAM)
         if (f == 0L) return emptyList()
         val out = mutableListOf<Triple<Long, Long, String>>()
         try {

@@ -73,10 +73,11 @@ class TinyAsrWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ct
             put("name", name)
             put("bench", bench)
             put("ok", result.isSuccess)
-            result.getOrNull()?.let { put("lines", it.lines.size); put("channels", it.channels); put("model_load_ms", it.loadMs) }
+            result.getOrNull()?.let { put("model", it.modelId); put("langs", it.langs); put("lines", it.lines.size); put("channels", it.channels); put("model_load_ms", it.loadMs) }
             result.exceptionOrNull()?.let { put("error", it.message ?: it.javaClass.simpleName) }
         }
         metrics.put("verdict", verdict(metrics))
+        result.getOrNull()?.let { TinyAsrModels.recordBench(c, it.modelId, metrics.optDouble("rtf").takeUnless(Double::isNaN), metrics.optDouble("engine_pss_mb").takeUnless(Double::isNaN)) }
         record(c, metrics)
         AppLogger.i(TAG, "Metrics: $metrics")
 
@@ -90,7 +91,7 @@ class TinyAsrWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ct
         }
         if (bench) return Result.success()
         dao.replaceSegments(name, r.lines.map { TranscriptSegmentEntry(displayName = name, startMs = it.startMs, endMs = it.endMs, text = it.text, speaker = it.speaker) })
-        dao.upsertTranscript(TranscriptEntry(name, TranscriptState.DONE, TinyAsrEngine.MODEL_ID, "fa", System.currentTimeMillis()))
+        dao.upsertTranscript(TranscriptEntry(name, TranscriptState.DONE, "tinyasr-${r.modelId}", r.langs, System.currentTimeMillis()))
         runCatching { HubStt.onTranscribed(c, name) }.onFailure { AppLogger.w(TAG, "Could not queue the text for the hub: ${it.message}") }
         return Result.success()
     }
@@ -131,6 +132,13 @@ class TinyAsrWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ct
 
         /** True when this phone should make the text itself (hub engine device / device_first, engine present). */
         fun handles(c: Context): Boolean = HubStt.engine(c) != HubStt.Engine.ONLINE && TinyAsrEngine.available(c)
+
+        /** Settings' "test": the newest [count] recordings through the current choice, nothing stored. */
+        suspend fun benchLatest(c: Context, count: Int = 3): Int {
+            val picked = RecordingCatalog.all(c).filter { it.localUri != null }.take(count)
+            picked.forEach { enqueue(c, it.displayName, bench = true) }
+            return picked.size
+        }
 
         fun enqueue(c: Context, name: String, bench: Boolean = false) {
             val req = OneTimeWorkRequestBuilder<TinyAsrWorker>()

@@ -146,3 +146,17 @@ Java_com_baba_callvault_transcription_TinyAsrNative_fileFree(JNIEnv *env, jobjec
     (void)env; (void)thiz;
     tinyasr_file_free((tinyasr_file *)(intptr_t)f);
 }
+
+/* The model's own language codes ("fa", "en", ...), as its file declares them. */
+JNIEXPORT jint JNICALL
+Java_com_baba_callvault_transcription_TinyAsrNative_langCount(JNIEnv *env, jobject thiz, jlong m) {
+    (void)env; (void)thiz;
+    return (jint)tinyasr_lang_count((const tinyasr_models *)(intptr_t)m);
+}
+
+JNIEXPORT jstring JNICALL
+Java_com_baba_callvault_transcription_TinyAsrNative_lang(JNIEnv *env, jobject thiz, jlong m, jint i) {
+    (void)thiz;
+    const char *c = tinyasr_lang((const tinyasr_models *)(intptr_t)m, (uint32_t)i);
+    return c == NULL ? NULL : (*env)->NewStringUTF(env, c);
+}

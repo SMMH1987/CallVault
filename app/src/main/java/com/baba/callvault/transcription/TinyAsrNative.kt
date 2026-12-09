@@ -22,6 +22,8 @@ internal object TinyAsrNative {
     /** Pins the calling thread to the fast cores; 0 on failure. */
     external fun load(modelPath: String, vadPath: String, maxThreads: Int): Long
     external fun free(models: Long)
+    external fun langCount(models: Long): Int
+    external fun lang(models: Long, index: Int): String?
     external fun fileNew(models: Long, pcm: FloatArray, langs: String?, beam: Int): Long
     /** Next piece of final words, JSON array of {"text","start","end"} (seconds), or null at the end. */
     external fun fileNext(file: Long): String?
