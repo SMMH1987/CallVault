@@ -12,6 +12,22 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.provider.CalendarContract
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.material.icons.filled.Call
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -40,18 +56,14 @@ import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -77,19 +89,33 @@ import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 
-/** Dates in the Persian (Jalali) calendar, with Persian digits, e.g. «۱۷ آذر ۱۴۰۵، ۱۴:۳۰». */
+/*
+ * Look follows the "calm" version of the approved mockup (artifact F2phcCxrBbznchw3ADoASu#calm, 8 Dec
+ * 2026): plain rows of at most two lines, ONE coloured button per page, a blue dot only where work is
+ * owed, yellow only for what is missing. Colours are the mockup's: blue #4D7CFF, light blue #9FB6FF,
+ * yellow #F2CD5C.
+ */
+private val Blue = Color(0xFF4D7CFF)
+private val LightBlue = Color(0xFF9FB6FF)
+private val Warn = Color(0xFFF2CD5C)
+
+/** Dates in the Persian (Jalali) calendar with Persian digits. */
 internal object CaseDates {
     private val locale = android.icu.util.ULocale("fa_IR@calendar=persian")
-    fun dayTime(ms: Long): String =
-        android.icu.text.DateFormat.getDateTimeInstance(android.icu.text.DateFormat.MEDIUM, android.icu.text.DateFormat.SHORT, locale)
-            .format(java.util.Date(ms))
-    fun day(ms: Long): String =
-        android.icu.text.DateFormat.getDateInstance(android.icu.text.DateFormat.MEDIUM, locale).format(java.util.Date(ms))
-    fun monthName(year: Int, month: Int): String {
-        val cal = android.icu.util.Calendar.getInstance(locale)
-        cal.clear(); cal.set(year, month, 1)
-        return android.icu.text.SimpleDateFormat("MMM yy", locale).format(cal.time)
+    private fun fmt(pattern: String, ms: Long) = android.icu.text.SimpleDateFormat(pattern, locale).format(java.util.Date(ms))
+    fun time(ms: Long): String = fmt("HH:mm", ms)
+    fun day(ms: Long): String = fmt("d MMMM", ms)
+    fun weekdayDay(ms: Long): String = fmt("EEEE d MMMM", ms)
+    fun dayTime(ms: Long): String = fmt("d MMMM، HH:mm", ms)
+    fun digits(n: Long): String = android.icu.text.NumberFormat.getInstance(locale).apply { isGroupingUsed = false }.format(n)
+
+    /** Whole days between the calendar days of [ms] and [now] (0 = same day). */
+    fun daysAgo(ms: Long, now: Long = System.currentTimeMillis()): Int {
+        val a = java.time.Instant.ofEpochMilli(ms).atZone(java.time.ZoneId.systemDefault()).toLocalDate()
+        val b = java.time.Instant.ofEpochMilli(now).atZone(java.time.ZoneId.systemDefault()).toLocalDate()
+        return java.time.temporal.ChronoUnit.DAYS.between(a, b).toInt()
     }
+
     /** Bands follow Persian months: Azar is one band, not split between Nov and Dec. */
     val jalaliMonth: (Long) -> Triple<Int, Int, Float> = { ms ->
         val cal = android.icu.util.Calendar.getInstance(locale).apply { timeInMillis = ms }
@@ -99,21 +125,52 @@ internal object CaseDates {
     }
 }
 
+/** امروز / دیروز / «سه‌شنبه ۱۶ آذر», like the iOS call list headers. */
 @Composable
-private fun outcomeLabel(c: Cases.Call): String = when {
-    c.missed -> stringResource(R.string.case_outcome_missed)
-    c.incoming -> stringResource(R.string.case_outcome_in)
-    else -> stringResource(R.string.case_outcome_out)
+private fun dayHeader(ms: Long): String = when (CaseDates.daysAgo(ms)) {
+    0 -> stringResource(R.string.case_today)
+    1 -> stringResource(R.string.case_yesterday)
+    else -> CaseDates.weekdayDay(ms)
 }
 
+/** ↙ incoming, ↗ outgoing, ✕ missed: the shape carries the meaning, not only the colour (WCAG 1.4.1). */
+private fun arrow(c: Cases.Call) = when { c.missed -> "✕"; c.incoming -> "↙"; else -> "↗" }
+
+private fun duration(s: Long?) = if (s == null || s <= 0) "" else "%d:%02d".format(s / 60, s % 60)
+
 @Composable
-private fun PendingDot(show: Boolean) {
-    Box(Modifier.size(10.dp).background(if (show) LocalCvBrand.current.info else Color.Transparent, CircleShape))
+private fun Muted(text: String, modifier: Modifier = Modifier, color: Color = MaterialTheme.colorScheme.onSurfaceVariant) =
+    Text(text, modifier = modifier, style = MaterialTheme.typography.bodySmall, color = color, maxLines = 1, overflow = TextOverflow.Ellipsis)
+
+/** The mockup's segmented control: a dark track, the chosen part tinted blue. */
+@Composable
+private fun <T> Segmented(options: List<Pair<T, String>>, selected: T, onSelect: (T) -> Unit, modifier: Modifier = Modifier) {
+    Row(modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(12.dp)).padding(3.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        options.forEach { (value, label) ->
+            val on = value == selected
+            Box(Modifier.weight(1f).background(if (on) Blue.copy(alpha = 0.22f) else Color.Transparent, RoundedCornerShape(9.dp))
+                .clickable { onSelect(value) }.padding(vertical = 6.dp), contentAlignment = Alignment.Center) {
+                Text(label, style = MaterialTheme.typography.labelLarge, color = if (on) LightBlue else MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+    }
+}
+
+/** A plain row with a thin divider: the calm version turned cards into rows. */
+@Composable
+private fun PlainRow(onClick: () -> Unit, content: @Composable RowScope.() -> Unit) {
+    Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 4.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically, content = content)
+    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
 }
 
 // ---------------------------------------------------------------- (1) Cases list
 
-/** One two-line row per contact; blue dot = a follow-up is still owed (see [Cases.Case.pending]). */
+/**
+ * One two-line row per contact: name (with a blue dot when a follow-up is owed), then when and which
+ * way; the number of calls at the end. Search on top, a 3-part bar at the bottom.
+ */
 @Composable
 fun CasesListScreen(
     modifier: Modifier,
@@ -124,55 +181,81 @@ fun CasesListScreen(
     onBack: () -> Unit,
     onOpenSettings: () -> Unit,
 ) {
+    var query by rememberSaveable { mutableStateOf("") }
+    val shown = remember(cases, query) {
+        val q = query.trim()
+        if (q.isEmpty()) cases else cases.filter { c ->
+            (c.name?.contains(q, ignoreCase = true) == true) || (c.phone?.filter { it.isDigit() }?.contains(q.filter { it.isDigit() }.ifEmpty { "\u0000" }) == true)
+        }
+    }
     CvScaffold(
         modifier = modifier.fillMaxSize(),
         title = stringResource(R.string.cases_title),
-        onBack = onBack,
         actions = { RowHelpButton(stringResource(R.string.cases_title), stringResource(R.string.cases_help)) },
+        bottomBar = {
+            Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(vertical = 6.dp), horizontalArrangement = Arrangement.SpaceAround) {
+                BottomItem("▣ " + stringResource(R.string.cases_title), selected = true) {}
+                BottomItem("⌂ " + stringResource(R.string.cases_nav_home), selected = false, onClick = onBack)
+                BottomItem("⚙ " + stringResource(R.string.cases_nav_settings), selected = false, onClick = onOpenSettings)
+            }
+        },
     ) { pad ->
-        LazyColumn(contentPadding = PaddingValues(top = pad.calculateTopPadding(), bottom = pad.calculateBottomPadding() + 24.dp)) {
-            if (hubError) item {
-                Text(stringResource(R.string.cases_hub_offline), color = LocalCvBrand.current.warning,
-                    style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp))
+        LazyColumn(contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = pad.calculateTopPadding(),
+            bottom = pad.calculateBottomPadding() + 16.dp)) {
+            item {
+                BasicTextField(
+                    value = query, onValueChange = { query = it }, singleLine = true,
+                    textStyle = MaterialTheme.typography.bodyMedium.copy(color = MaterialTheme.colorScheme.onSurface),
+                    cursorBrush = SolidColor(Blue),
+                    modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp),
+                    decorationBox = { inner ->
+                        Box(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(16.dp))
+                            .padding(horizontal = 12.dp, vertical = 10.dp)) {
+                            if (query.isEmpty()) Muted("⌕ " + stringResource(R.string.cases_search_hint))
+                            inner()
+                        }
+                    },
+                )
             }
+            if (hubError) item { Muted(stringResource(R.string.cases_hub_offline), Modifier.padding(4.dp), color = Warn) }
             if (loading && cases.isEmpty()) item {
-                Box(Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+                Box(Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = Blue) }
             }
-            if (!loading && cases.isEmpty()) item {
-                Text(stringResource(R.string.cases_empty), modifier = Modifier.padding(20.dp))
-            }
-            items(cases, key = { it.key }) { case ->
-                Row(
-                    Modifier.fillMaxWidth().clickable { onOpen(case) }.padding(horizontal = 20.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    PendingDot(case.pending)
-                    Spacer(Modifier.width(10.dp))
+            if (!loading && shown.isEmpty()) item { Muted(stringResource(R.string.cases_empty), Modifier.padding(12.dp)) }
+            items(shown, key = { it.key }) { case ->
+                PlainRow(onClick = { onOpen(case) }) {
                     Column(Modifier.weight(1f)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
+                            if (case.pending) {
+                                Box(Modifier.size(8.dp).background(Blue, CircleShape)); Spacer(Modifier.width(6.dp))
+                            }
                             Text(case.name ?: case.phone ?: stringResource(R.string.case_unknown_number),
-                                style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f))
-                            Text(CaseDates.day(case.latest.startedAtMs), style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = if (case.pending) FontWeight.Bold else FontWeight.Normal,
+                                maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
-                        Text(
-                            case.latest.summary?.takeIf { it.isNotBlank() }
-                                ?: (outcomeLabel(case.latest) + " · " + stringResource(R.string.case_calls_count, case.calls.size)),
-                            style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
+                        val l = case.latest
+                        Muted(if (l.missed) stringResource(R.string.case_missed_line, dayHeader(l.startedAtMs), CaseDates.time(l.startedAtMs))
+                              else dayHeader(l.startedAtMs) + " " + CaseDates.time(l.startedAtMs) + " · " + arrow(l),
+                            color = if (l.missed) Warn else MaterialTheme.colorScheme.onSurfaceVariant)
                     }
+                    Muted(CaseDates.digits(case.calls.size.toLong()))
                 }
-                HorizontalDivider(Modifier.padding(start = 40.dp))
             }
+            item { Muted("● " + stringResource(R.string.cases_dot_legend), Modifier.padding(top = 8.dp, start = 4.dp), color = Blue) }
         }
     }
 }
 
+@Composable
+private fun BottomItem(label: String, selected: Boolean, onClick: () -> Unit) {
+    Text(label, modifier = Modifier.clickable(onClick = onClick).padding(horizontal = 14.dp, vertical = 8.dp),
+        style = MaterialTheme.typography.labelLarge, color = if (selected) LightBlue else MaterialTheme.colorScheme.onSurfaceVariant)
+}
+
 // ---------------------------------------------------------------- (2) Case page
 
-/** Whole-case summary on top, then a compact vertical timeline (version ب), newest first. */
+/** Case summary line + one round call button; week | month | all; day-grouped rows, newest first (ب). */
 @Composable
 fun CaseScreen(
     modifier: Modifier,
@@ -181,87 +264,75 @@ fun CaseScreen(
     onBack: () -> Unit,
 ) {
     val context = LocalContext.current
-    var range by remember { mutableStateOf(Cases.Range.MONTH) }
+    var range by rememberSaveable { mutableStateOf(Cases.Range.MONTH) }
     val shown = remember(case, range) { Cases.within(case.calls, range, System.currentTimeMillis()) }
+    val caseSummary = case.calls.firstNotNullOfOrNull { it.summary?.takeIf { s -> s.isNotBlank() } }
     CvScaffold(
         modifier = modifier.fillMaxSize(),
         title = case.name ?: case.phone ?: stringResource(R.string.case_unknown_number),
-        subtitle = if (case.name != null) case.phone else null,
         onBack = onBack,
         actions = { RowHelpButton(stringResource(R.string.case_title), stringResource(R.string.case_help)) },
     ) { pad ->
-        LazyColumn(contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = pad.calculateTopPadding(),
+        LazyColumn(contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = pad.calculateTopPadding(),
             bottom = pad.calculateBottomPadding() + 24.dp)) {
             item {
-                Card(Modifier.fillMaxWidth()) {
-                    Column(Modifier.padding(16.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            PendingDot(case.pending); Spacer(Modifier.width(6.dp))
-                            Text(stringResource(if (case.pending) R.string.case_pending else R.string.case_clear),
-                                style = MaterialTheme.typography.labelLarge)
-                        }
-                        Text(stringResource(R.string.case_overview, case.calls.size,
-                            CaseDates.day(case.calls.last().startedAtMs), CaseDates.day(case.latest.startedAtMs)),
-                            style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 6.dp))
-                        case.calls.firstNotNullOfOrNull { it.summary?.takeIf { s -> s.isNotBlank() } }?.let {
-                            Text(stringResource(R.string.case_last_summary, it), style = MaterialTheme.typography.bodyMedium,
-                                modifier = Modifier.padding(top = 6.dp))
-                        }
-                        if (case.phone != null) Row(Modifier.padding(top = 8.dp)) {
-                            Button(onClick = { context.dial(case.phone) }) { Text(stringResource(R.string.case_call_back)) }
+                Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text("✦ " + (caseSummary ?: stringResource(R.string.case_overview_short, CaseDates.digits(case.calls.size.toLong()))),
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                    if (case.phone != null) {
+                        Spacer(Modifier.width(8.dp))
+                        Box(Modifier.size(44.dp).background(Blue, CircleShape).clickable { context.dial(case.phone) },
+                            contentAlignment = Alignment.Center) {
+                            Icon(Icons.Filled.Call, stringResource(R.string.case_call_back), tint = Color.White)
                         }
                     }
                 }
+                Segmented(listOf(Cases.Range.WEEK to stringResource(R.string.case_range_week),
+                    Cases.Range.MONTH to stringResource(R.string.case_range_month),
+                    Cases.Range.ALL to stringResource(R.string.case_range_all)), range, { range = it })
             }
-            item {
-                Row(Modifier.padding(vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Cases.Range.entries.forEach { r ->
-                        FilterChip(selected = r == range, onClick = { range = r }, label = {
-                            Text(stringResource(when (r) {
-                                Cases.Range.WEEK -> R.string.case_range_week
-                                Cases.Range.MONTH -> R.string.case_range_month
-                                Cases.Range.ALL -> R.string.case_range_all
-                            }))
-                        })
+            if (shown.isEmpty()) item { Muted(stringResource(R.string.case_range_empty), Modifier.padding(12.dp)) }
+            var lastDay: Int? = null
+            shown.forEachIndexed { i, call ->
+                val ago = CaseDates.daysAgo(call.startedAtMs)
+                if (ago != lastDay) {
+                    val gap = if (lastDay == null) 0 else ago - lastDay!! - 1
+                    item(key = "h" + call.key) {
+                        Column {
+                            if (gap > 0) Muted("─ " + stringResource(R.string.case_gap_days, CaseDates.digits(gap.toLong())) + " ─",
+                                Modifier.fillMaxWidth().padding(top = 6.dp), )
+                            Text(dayHeader(call.startedAtMs), style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 10.dp))
+                        }
+                    }
+                    lastDay = ago
+                }
+                item(key = call.key) {
+                    PlainRow(onClick = { onOpenCall(call) }) {
+                        Column(Modifier.weight(1f)) {
+                            Text(arrow(call) + " " + CaseDates.time(call.startedAtMs), style = MaterialTheme.typography.bodyMedium,
+                                color = if (call.missed) Warn else MaterialTheme.colorScheme.onSurface)
+                            val line = call.summary?.takeIf { it.isNotBlank() }
+                                ?: if (call.missed) stringResource(R.string.case_outcome_missed) else null
+                            if (line != null) Muted(line)
+                        }
+                        Muted(duration(call.talkSeconds), color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
             }
-            if (shown.isEmpty()) item { Text(stringResource(R.string.case_range_empty)) }
-            items(shown, key = { it.key }) { call -> TimelineRow(call, onClick = { onOpenCall(call) }) }
         }
     }
 }
-
-@Composable
-private fun TimelineRow(call: Cases.Call, onClick: () -> Unit) {
-    val brand = LocalCvBrand.current
-    Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 4.dp)) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.width(16.dp)) {
-            Box(Modifier.size(10.dp).background(if (call.missed) brand.warning else MaterialTheme.colorScheme.primary, CircleShape))
-            Box(Modifier.width(2.dp).height(36.dp).background(MaterialTheme.colorScheme.outlineVariant))
-        }
-        Spacer(Modifier.width(8.dp))
-        Column(Modifier.weight(1f)) {
-            Text(CaseDates.dayTime(call.startedAtMs) + " · " + outcomeLabel(call)
-                + (call.talkSeconds?.takeIf { it > 0 }?.let { " · " + formatDuration(it) } ?: ""),
-                style = MaterialTheme.typography.labelMedium)
-            Text(call.summary?.takeIf { it.isNotBlank() } ?: stringResource(R.string.case_no_summary),
-                style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-    }
-}
-
-private fun formatDuration(s: Long) = "%d:%02d".format(s / 60, s % 60)
 
 // ---------------------------------------------------------------- (3) Call page B
 
 private enum class TranscriptMode { PHONE, ONLINE, SIDE }
 
 /**
- * Call page, version B: fixed player, 22 px month-band dot timeline (T2-ب), structured summary with
- * missing fields in the warning colour, ONE primary button «کار پیگیری», the rest behind ⋯, the
- * transcript one tap deeper (phone | online | side by side), previous / next call in the case.
+ * Call page B, calm version: sticky player (▶ + wave + time), a 22 dp line of the case's calls with no
+ * labels (tap = date), one summary card with the single coloured button «کار پیگیری», then
+ * «متن کامل ›» and «یادداشت ›». Everything else is behind ⋯.
  */
 @Composable
 fun CallPageScreen(
@@ -278,10 +349,9 @@ fun CallPageScreen(
     onBack: () -> Unit,
 ) {
     val context = LocalContext.current
-    val brand = LocalCvBrand.current
     var detail by remember(call.key) { mutableStateOf<JSONObject?>(null) }
     var loading by remember(call.key) { mutableStateOf(call.hubCallId != null) }
-    var transcriptOpen by remember(call.key) { mutableStateOf(false) }
+    var transcript by remember(call.key) { mutableStateOf<TranscriptMode?>(null) }
     var menu by remember { mutableStateOf(false) }
     LaunchedEffect(call.key) {
         val id = call.hubCallId ?: return@LaunchedEffect
@@ -291,21 +361,24 @@ fun CallPageScreen(
     val summary = detail?.optJSONObject("summary")
     val (older, newer) = remember(case, call.key) { Cases.neighbours(case, call.key) }
 
-    if (transcriptOpen) {
-        TranscriptLayers(call, detail, onBack = { transcriptOpen = false })
+    transcript?.let { start ->
+        BackHandler { transcript = null }
+        TranscriptLayers(call, detail, start, onBack = { transcript = null })
         return
     }
 
     CvScaffold(
         modifier = modifier.fillMaxSize(),
-        title = case.name ?: case.phone ?: stringResource(R.string.case_unknown_number),
-        subtitle = CaseDates.dayTime(call.startedAtMs) + " · " + outcomeLabel(call),
+        title = dayHeader(call.startedAtMs) + " " + CaseDates.time(call.startedAtMs) + " " + arrow(call),
+        subtitle = case.name ?: case.phone,
         onBack = onBack,
         actions = {
             RowHelpButton(stringResource(R.string.call_page_title), stringResource(R.string.call_page_help))
             Box {
                 IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, stringResource(R.string.call_more)) }
                 DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                    DropdownMenuItem(text = { Text(stringResource(R.string.call_transcript_online)) }, onClick = { menu = false; transcript = TranscriptMode.ONLINE })
+                    DropdownMenuItem(text = { Text(stringResource(R.string.call_transcript_side)) }, onClick = { menu = false; transcript = TranscriptMode.SIDE })
                     case.phone?.let { p ->
                         DropdownMenuItem(text = { Text(stringResource(R.string.case_call_back)) }, onClick = { menu = false; context.dial(p) })
                         DropdownMenuItem(text = { Text(stringResource(R.string.call_sms)) }, onClick = {
@@ -313,66 +386,69 @@ fun CallPageScreen(
                             context.startActivity(Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:$p")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                         })
                     }
-                    onOpenFullPlayer?.let { open ->
-                        DropdownMenuItem(text = { Text(stringResource(R.string.call_full_player)) }, onClick = { menu = false; open() })
-                    }
+                    if (older != null) DropdownMenuItem(text = { Text(stringResource(R.string.call_previous)) }, onClick = { menu = false; onOpenCall(older) })
+                    if (newer != null) DropdownMenuItem(text = { Text(stringResource(R.string.call_next)) }, onClick = { menu = false; onOpenCall(newer) })
                 }
-            }
-        },
-        bottomBar = {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)) {
-                TextButton(enabled = older != null, onClick = { older?.let(onOpenCall) }) { Text(stringResource(R.string.call_previous)) }
-                Spacer(Modifier.weight(1f))
-                TextButton(enabled = newer != null, onClick = { newer?.let(onOpenCall) }) { Text(stringResource(R.string.call_next)) }
             }
         },
     ) { pad ->
         Column(Modifier.padding(top = pad.calculateTopPadding(), bottom = pad.calculateBottomPadding())) {
-            // Fixed player: outside the scrolling column, so it never scrolls away.
-            if (call.recordingName != null) FixedPlayer(playback, isThisPlaying, onPlay, onPause, onSeek)
-            else Text(stringResource(R.string.call_no_audio), style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
+            // Sticky: outside the scrolling column, so it never scrolls away.
+            if (call.recordingName != null) WavePlayer(playback, isThisPlaying, call.talkSeconds, onPlay, onPause, onSeek)
+            else Muted(stringResource(R.string.call_no_audio), Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
 
-            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp)) {
-                BandTimeline(case, call, onOpenCall)
-                Spacer(Modifier.height(12.dp))
-                Text(stringResource(R.string.call_summary_title), style = MaterialTheme.typography.titleSmall)
-                when {
-                    loading -> CircularProgressIndicator(Modifier.padding(12.dp).size(24.dp))
-                    call.hubCallId == null -> Text(stringResource(R.string.call_not_on_hub), style = MaterialTheme.typography.bodySmall)
-                    summary == null -> Text(stringResource(R.string.hub_card_waiting), style = MaterialTheme.typography.bodySmall)
-                    else -> {
-                        fun value(k: String): String? = when (val v = summary.opt(k)) {
-                            is JSONArray -> (0 until v.length()).mapNotNull { i ->
-                                val e = v.opt(i); if (e is JSONObject) e.optString("title").ifBlank { null } else e?.toString()
-                            }.joinToString("، ").ifBlank { null }
-                            null, JSONObject.NULL -> null
-                            else -> v.toString().ifBlank { null }
-                        }
-                        (summary.optString("overview").ifBlank { summary.optString("text") }).takeIf { it.isNotBlank() && it != "null" }?.let {
-                            Text(it, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(vertical = 6.dp))
-                        }
-                        Cases.SUMMARY_FIELDS.forEach { k ->
-                            val v = value(k)
-                            Row(Modifier.padding(vertical = 3.dp)) {
-                                Text(fieldLabel(k) + ": ", style = MaterialTheme.typography.labelLarge)
-                                Text(v ?: stringResource(R.string.call_field_missing),
-                                    color = if (v == null) brand.warning else MaterialTheme.colorScheme.onSurface,
-                                    style = MaterialTheme.typography.bodyMedium)
-                            }
-                        }
+            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
+                CallLine(case, call, onOpenCall)
+                Column(Modifier.fillMaxWidth().padding(top = 6.dp)
+                    .background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(16.dp))
+                    .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(16.dp)).padding(12.dp)) {
+                    Text("✦ " + stringResource(R.string.call_summary_title), style = MaterialTheme.typography.titleSmall)
+                    when {
+                        loading -> CircularProgressIndicator(Modifier.padding(10.dp).size(22.dp), color = Blue)
+                        call.hubCallId == null -> Muted(stringResource(R.string.call_not_on_hub), Modifier.padding(vertical = 6.dp))
+                        summary == null -> Muted(stringResource(R.string.hub_card_waiting), Modifier.padding(vertical = 6.dp))
+                        else -> SummaryBullets(summary)
                     }
+                    Spacer(Modifier.height(8.dp))
+                    Button(
+                        onClick = { context.addFollowUp(case, summary?.optString("next_step")?.takeIf { it.isNotBlank() && it != "null" }) },
+                        colors = ButtonDefaults.buttonColors(containerColor = Blue, contentColor = Color.White),
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) { Text("＋ " + stringResource(R.string.call_follow_up)) }
                 }
-                Spacer(Modifier.height(12.dp))
-                Button(
-                    onClick = { context.addFollowUp(case, summary?.optString("next_step")?.takeIf { it.isNotBlank() && it != "null" }) },
-                    modifier = Modifier.fillMaxWidth(),
-                ) { Text(stringResource(R.string.call_follow_up)) }
-                TextButton(onClick = { transcriptOpen = true }, modifier = Modifier.fillMaxWidth()) {
-                    Text(stringResource(R.string.call_transcript_open))
+                PlainRow(onClick = { transcript = TranscriptMode.PHONE }) {
+                    Text(stringResource(R.string.call_transcript_open), Modifier.weight(1f)); Muted("›")
+                }
+                if (onOpenFullPlayer != null) PlainRow(onClick = onOpenFullPlayer) {
+                    Text(stringResource(R.string.call_note), Modifier.weight(1f)); Muted("›")
                 }
             }
         }
+    }
+}
+
+/** Values as bullets; every field the conversation did not give goes on one yellow «ناقص: …» line. */
+@Composable
+private fun SummaryBullets(summary: JSONObject) {
+    fun value(k: String): String? = when (val v = summary.opt(k)) {
+        is JSONArray -> (0 until v.length()).mapNotNull { i ->
+            val e = v.opt(i); if (e is JSONObject) e.optString("title").ifBlank { null } else e?.toString()
+        }.joinToString("، ").ifBlank { null }
+        null, JSONObject.NULL -> null
+        else -> v.toString().takeIf { it.isNotBlank() && it != "null" }
+    }
+    val bullets = mutableListOf<String>()
+    (summary.optString("overview").ifBlank { summary.optString("text") }).takeIf { it.isNotBlank() && it != "null" }?.let { bullets += it }
+    val missing = mutableListOf<String>()
+    Cases.SUMMARY_FIELDS.forEach { k ->
+        val v = value(k)
+        if (v == null) missing += fieldLabel(k) else bullets += fieldLabel(k) + ": " + v
+    }
+    Column(Modifier.padding(top = 6.dp)) {
+        bullets.forEach { Text("• $it", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(vertical = 1.dp)) }
+        if (missing.isNotEmpty()) Text("• " + stringResource(R.string.call_missing_line, missing.joinToString("، ")),
+            style = MaterialTheme.typography.bodyMedium, color = Warn)
     }
 }
 
@@ -385,70 +461,92 @@ private fun fieldLabel(k: String): String = stringResource(when (k) {
     else -> R.string.call_field_tasks
 })
 
+/** ▶ in a blue circle, a bar wave that fills as it plays (tap to seek), and the time. */
 @Composable
-private fun FixedPlayer(
+private fun WavePlayer(
     p: RecordingPlaybackController.PlaybackState,
     mine: Boolean,
+    talkSeconds: Long?,
     onPlay: () -> Unit,
     onPause: () -> Unit,
     onSeek: (Int) -> Unit,
 ) {
     val playing = mine && p.phase == RecordingPlaybackController.Phase.PLAYING
-    Row(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceVariant).padding(horizontal = 12.dp),
+    val progress = if (mine && p.durationMs > 0) p.positionMs.toFloat() / p.durationMs else 0f
+    val dim = MaterialTheme.colorScheme.outlineVariant
+    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    Row(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background).padding(horizontal = 16.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically) {
-        IconButton(onClick = if (playing) onPause else onPlay) {
+        Box(Modifier.size(44.dp).background(Blue, CircleShape).clickable { if (playing) onPause() else onPlay() },
+            contentAlignment = Alignment.Center) {
             Icon(if (playing) Icons.Filled.Pause else Icons.Filled.PlayArrow,
-                stringResource(if (playing) R.string.call_pause else R.string.call_play))
+                stringResource(if (playing) R.string.call_pause else R.string.call_play), tint = Color.White)
         }
-        Slider(
-            value = if (mine && p.durationMs > 0) p.positionMs.toFloat() / p.durationMs else 0f,
-            onValueChange = { f -> if (mine && p.durationMs > 0) onSeek((f * p.durationMs).toInt()) },
-            enabled = mine && p.durationMs > 0,
-            modifier = Modifier.weight(1f),
-        )
-        Text(if (mine) formatDuration(p.positionMs / 1000L) else "", style = MaterialTheme.typography.labelSmall)
+        Spacer(Modifier.width(10.dp))
+        Canvas(Modifier.weight(1f).height(30.dp).pointerInput(mine, p.durationMs) {
+            detectTapGestures { o ->
+                if (mine && p.durationMs > 0) {
+                    val f = if (rtl) 1f - o.x / size.width else o.x / size.width
+                    onSeek((f.coerceIn(0f, 1f) * p.durationMs).toInt())
+                }
+            }
+        }) {
+            val step = 5.dp.toPx(); val bar = 2.dp.toPx()
+            val n = (size.width / step).toInt()
+            for (i in 0 until n) {
+                // A fixed pseudo-wave: the same shape every time, so it reads as a texture, not as data.
+                val h = size.height * (0.3f + 0.7f * kotlin.math.abs(kotlin.math.sin(i * 0.7f) * kotlin.math.cos(i * 0.23f)))
+                val frac = i.toFloat() / n
+                val done = if (rtl) frac >= 1f - progress else frac <= progress
+                drawRect(if (done) Blue else dim, topLeft = Offset(i * step, (size.height - h) / 2), size = Size(bar, h))
+            }
+        }
+        Spacer(Modifier.width(10.dp))
+        Muted(if (mine && p.durationMs > 0) duration(p.positionMs / 1000L).ifEmpty { "0:00" } else duration(talkSeconds))
     }
 }
 
-/** T2-ب: one 22 px band per Persian month, a dot per call; tap a dot to show its date, tap again to open it. */
+/**
+ * T2-ب, calm: one 22 dp strip. Persian months are faint bands behind it, each call a dot (filled =
+ * incoming, ring = outgoing, yellow = missed, blue ring = this call). No labels until a dot is
+ * tapped; a second tap opens that call.
+ */
 @Composable
-private fun BandTimeline(case: Cases.Case, current: Cases.Call, onOpenCall: (Cases.Call) -> Unit) {
-    val bands = remember(case) { Cases.monthBands(case.calls, CaseDates.jalaliMonth) }
-    var shownDate by remember(current.key) { mutableStateOf<Cases.Call?>(null) }
-    val brand = LocalCvBrand.current
-    Column(Modifier.padding(top = 10.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(stringResource(R.string.call_timeline_title), style = MaterialTheme.typography.labelLarge, modifier = Modifier.weight(1f))
-            Text(shownDate?.let { CaseDates.dayTime(it.startedAtMs) } ?: stringResource(R.string.call_timeline_hint),
-                style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            bands.takeLast(6).forEach { band ->
-                Column(Modifier.weight(1f)) {
-                    BoxWithConstraints(Modifier.fillMaxWidth().height(22.dp)
-                        .background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(11.dp))) {
-                        val w = maxWidth - 12.dp
-                        band.dots.forEach { (c, x) ->
-                            val isCurrent = c.key == current.key
-                            Box(Modifier.offset(x = w * x, y = 5.dp).size(12.dp)
-                                .background(if (c.missed) brand.warning else MaterialTheme.colorScheme.primary, CircleShape)
-                                .then(if (isCurrent) Modifier.border(2.dp, MaterialTheme.colorScheme.onSurface, CircleShape) else Modifier)
-                                .clickable { if (shownDate?.key == c.key && !isCurrent) onOpenCall(c) else shownDate = c })
-                        }
+private fun CallLine(case: Cases.Case, current: Cases.Call, onOpenCall: (Cases.Call) -> Unit) {
+    val bands = remember(case) { Cases.monthBands(case.calls, CaseDates.jalaliMonth).takeLast(4) }
+    var picked by remember(current.key) { mutableStateOf<Cases.Call?>(null) }
+    val track = MaterialTheme.colorScheme.outlineVariant
+    val bg = MaterialTheme.colorScheme.background
+    Column(Modifier.padding(vertical = 8.dp)) {
+        Row(Modifier.fillMaxWidth().height(22.dp), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+            bands.forEachIndexed { i, band ->
+                BoxWithConstraints(Modifier.weight(1f).fillMaxSize()
+                    .background(if (i % 2 == 0) Blue.copy(alpha = 0.08f) else Color.Transparent, RoundedCornerShape(8.dp))) {
+                    Box(Modifier.align(Alignment.CenterStart).fillMaxWidth().height(2.dp).background(track))
+                    val w = maxWidth - 14.dp
+                    band.dots.forEach { (c, x) ->
+                        val me = c.key == current.key
+                        val incomingFill = c.incoming && !c.missed
+                        Box(Modifier.offset(x = w * x, y = 4.dp).size(14.dp)
+                            .background(when { me -> bg; c.missed -> Warn; incomingFill -> LightBlue; else -> bg }, CircleShape)
+                            .border(2.dp, when { me -> Blue; c.missed -> Warn; else -> LightBlue }, CircleShape)
+                            .clickable { if (picked?.key == c.key && !me) onOpenCall(c) else picked = c })
                     }
-                    Text(CaseDates.monthName(band.year, band.month), style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         }
+        picked?.let { c ->
+            Muted(CaseDates.dayTime(c.startedAtMs) + " " + arrow(c) + "  " + duration(c.talkSeconds) +
+                (if (c.key != current.key) "  · " + stringResource(R.string.call_timeline_open) else ""), Modifier.padding(top = 4.dp))
+        }
     }
 }
 
-/** One tap deeper, like Google Recorder: phone text | online text | side by side. */
+/** One tap deeper, like Google Recorder: phone | online | side by side. */
 @Composable
-private fun TranscriptLayers(call: Cases.Call, detail: JSONObject?, onBack: () -> Unit) {
+private fun TranscriptLayers(call: Cases.Call, detail: JSONObject?, start: TranscriptMode, onBack: () -> Unit) {
     val context = LocalContext.current
-    var mode by remember { mutableStateOf(TranscriptMode.ONLINE) }
+    var mode by remember { mutableStateOf(start) }
     var phoneText by remember(call.key) { mutableStateOf<String?>(null) }
     LaunchedEffect(call.key) {
         phoneText = call.recordingName?.let { n -> runCatching { LibraryText.transcriptText(context, n, null) }.getOrNull() }
@@ -457,32 +555,24 @@ private fun TranscriptLayers(call: Cases.Call, detail: JSONObject?, onBack: () -
         val turns = detail?.optJSONArray("turns") ?: return@remember null
         (0 until turns.length()).joinToString("\n") { i ->
             val t = turns.getJSONObject(i)
-            val who = if (t.optString("side") == "agent" || t.optString("side") == "staff") "👤" else "☎"
-            who + " " + t.optString("text_clean").ifBlank { t.optString("text") }
+            val who = if (t.optString("side") == "customer") context.getString(R.string.call_side_customer) else context.getString(R.string.call_side_staff)
+            "$who: " + t.optString("text_clean").ifBlank { t.optString("text") }
         }.ifBlank { null }
     }
     CvScaffold(title = stringResource(R.string.call_transcript_title), onBack = onBack) { pad ->
-        Column(Modifier.padding(top = pad.calculateTopPadding()).padding(horizontal = 20.dp)) {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                TranscriptMode.entries.forEach { m ->
-                    FilterChip(selected = m == mode, onClick = { mode = m }, label = {
-                        Text(stringResource(when (m) {
-                            TranscriptMode.PHONE -> R.string.call_transcript_phone
-                            TranscriptMode.ONLINE -> R.string.call_transcript_online
-                            TranscriptMode.SIDE -> R.string.call_transcript_side
-                        }))
-                    })
-                }
-            }
+        Column(Modifier.padding(top = pad.calculateTopPadding()).padding(horizontal = 16.dp)) {
+            Segmented(listOf(TranscriptMode.PHONE to stringResource(R.string.call_transcript_phone),
+                TranscriptMode.ONLINE to stringResource(R.string.call_transcript_online),
+                TranscriptMode.SIDE to stringResource(R.string.call_transcript_side)), mode, { mode = it })
             val none = stringResource(R.string.call_transcript_none)
             if (mode == TranscriptMode.SIDE) {
-                Row(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+                Row(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(top = 8.dp)) {
                     Text(phoneText ?: none, Modifier.weight(1f).padding(end = 6.dp), style = MaterialTheme.typography.bodySmall)
                     Text(online ?: none, Modifier.weight(1f).padding(start = 6.dp), style = MaterialTheme.typography.bodySmall)
                 }
             } else {
                 Text((if (mode == TranscriptMode.PHONE) phoneText else online) ?: none,
-                    Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(top = 8.dp))
+                    Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(top = 8.dp), style = MaterialTheme.typography.bodyMedium)
             }
         }
     }

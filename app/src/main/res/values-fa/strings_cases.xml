@@ -26,7 +26,7 @@
     <string name="case_range_empty">در این بازه تماسی نیست.</string>
     <string name="case_no_summary">هنوز خلاصه ندارد</string>
     <string name="call_page_title">تماس</string>
-    <string name="call_page_help">پخش‌کننده همیشه بالا می‌ماند. نوارهای ماه همهٔ تماس‌های این پرونده را نشان می‌دهند: روی یک نقطه بزنید تا تاریخش دیده شود و دوباره بزنید تا آن تماس باز شود. فیلدهای نارنجی در گفتگو پیدا نشده‌اند.</string>
+    <string name="call_page_help">پخش‌کننده همیشه بالا می‌ماند. نوارهای ماه همهٔ تماس‌های این پرونده را نشان می‌دهند: روی یک نقطه بزنید تا تاریخش دیده شود و دوباره بزنید تا آن تماس باز شود. فیلدهای زرد در خط «ناقص» آمده‌اند: در گفتگو پیدا نشده‌اند.</string>
     <string name="call_more">بیشتر</string>
     <string name="call_sms">فرستادن پیامک</string>
     <string name="call_full_player">پخش‌کنندهٔ کامل</string>
@@ -53,4 +53,18 @@
     <string name="call_transcript_none">هنوز متنی نیست.</string>
     <string name="call_play">پخش</string>
     <string name="call_pause">توقف</string>
+    <string name="cases_nav_home">خانه</string>
+    <string name="cases_nav_settings">تنظیمات</string>
+    <string name="cases_search_hint">جستجوی نام یا شماره</string>
+    <string name="case_missed_line">بی‌پاسخ · %1$s %2$s</string>
+    <string name="cases_dot_legend">آبی = کار پیگیری دارد</string>
+    <string name="case_today">امروز</string>
+    <string name="case_yesterday">دیروز</string>
+    <string name="case_overview_short">%1$s تماس</string>
+    <string name="case_gap_days">%1$s روز</string>
+    <string name="call_note">یادداشت و جزئیات</string>
+    <string name="call_missing_line">ناقص: %1$s</string>
+    <string name="call_timeline_open">دوباره بزنید تا باز شود</string>
+    <string name="call_side_customer">مشتری</string>
+    <string name="call_side_staff">کارمند</string>
 </resources>
