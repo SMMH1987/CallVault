@@ -67,7 +67,7 @@
     <string name="call_timeline_open">tap again to open</string>
     <string name="call_side_customer">Customer</string>
     <string name="call_side_staff">Staff</string>
-    <string name="cases_archive_row">Archive: recordings, transcripts, summaries, import</string>
+    <string name="cases_archive_row">Archive and full status</string>
     <string name="case_nav_position">%1$s of %2$s</string>
     <string name="case_nav_previous">Previous: %1$s</string>
     <string name="case_nav_next">Next: %1$s</string>

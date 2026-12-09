@@ -28,7 +28,7 @@ class HomeSectionTest {
     fun `a first run opens the hub`() {
         // Nothing stored, because nobody has been anywhere yet. The cards are what explains the app;
         // dropping a new user straight into a list would not.
-        assertEquals(HomeSection.Hub, opening(AppScreen.Home, storedKey = null))
+        assertEquals(HomeSection.Cases, opening(AppScreen.Home, storedKey = null))
     }
 
     @Test
@@ -36,15 +36,16 @@ class HomeSectionTest {
         assertEquals(HomeSection.Recordings, opening(AppScreen.Home, storedKey = "recordings"))
         assertEquals(HomeSection.Transcripts, opening(AppScreen.Home, storedKey = "transcripts"))
         assertEquals(HomeSection.Summaries, opening(AppScreen.Home, storedKey = "summaries"))
-        assertEquals(HomeSection.Hub, opening(AppScreen.Home, storedKey = "hub"))
+        assertEquals(HomeSection.Cases, opening(AppScreen.Home, storedKey = "hub"))
+        assertEquals(HomeSection.Cases, opening(AppScreen.Home, storedKey = "cases"))
     }
 
     @Test
     fun `a section that no longer exists opens the hub`() {
         // Written by a build that had a section this one does not, or renamed since. Landing on the
         // hub is the one answer that is always a real screen.
-        assertEquals(HomeSection.Hub, opening(AppScreen.Home, storedKey = "speakers"))
-        assertEquals(HomeSection.Hub, opening(AppScreen.Home, storedKey = ""))
+        assertEquals(HomeSection.Cases, opening(AppScreen.Home, storedKey = "speakers"))
+        assertEquals(HomeSection.Cases, opening(AppScreen.Home, storedKey = ""))
     }
 
     @Test

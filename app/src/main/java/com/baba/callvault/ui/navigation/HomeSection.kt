@@ -60,7 +60,10 @@ enum class HomeSection(val key: String) {
          */
         fun opening(resolvedScreen: AppScreen, storedKey: String?): HomeSection? {
             if (resolvedScreen != AppScreen.Home) return null
-            return entries.firstOrNull { it.key == storedKey } ?: Hub
+            // Siax, 9 Dec 2026: the app opens on the cases list. A stored list section (recordings,
+            // transcripts, summaries) is still reopened; the hub is one tap away from the cases list.
+            val stored = entries.firstOrNull { it.key == storedKey }
+            return if (stored == null || stored == Hub) Cases else stored
         }
 
         /**

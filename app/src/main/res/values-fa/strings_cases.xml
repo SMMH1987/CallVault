@@ -67,7 +67,7 @@
     <string name="call_timeline_open">دوباره بزنید تا باز شود</string>
     <string name="call_side_customer">مشتری</string>
     <string name="call_side_staff">کارمند</string>
-    <string name="cases_archive_row">بایگانی: ضبط‌ها، متن‌ها، خلاصه‌ها، وارد کردن فایل</string>
+    <string name="cases_archive_row">بایگانی و وضعیت کامل</string>
     <string name="case_nav_position">%1$s از %2$s</string>
     <string name="case_nav_previous">قبلی: %1$s</string>
     <string name="case_nav_next">بعدی: %1$s</string>
