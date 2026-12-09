@@ -89,7 +89,7 @@ object Cases {
     }
 
     /** The week | month | all switch on the case page. */
-    enum class Range(val days: Int?) { WEEK(7), MONTH(30), ALL(null) }
+    enum class Range(val days: Int?) { DAY(1), WEEK(7), MONTH(30), ALL(null) }
 
     fun within(calls: List<Call>, range: Range, nowMs: Long): List<Call> {
         val days = range.days ?: return calls

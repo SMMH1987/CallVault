@@ -160,7 +160,9 @@ fun PlaybackScreen(
     onOpenTranscript: () -> Unit,
     onTranscribe: () -> Unit,
     onDelete: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    /** Opened from a case: the ‹ › bar to the customer's other calls (locked variant «پ», 9 Dec 2026). */
+    caseNav: (@Composable () -> Unit)? = null,
 ) {
     val isActive = playback.activeUri == item.uri
     val isPlaying = isActive && playback.phase == RecordingPlaybackController.Phase.PLAYING
@@ -246,6 +248,7 @@ fun PlaybackScreen(
                 onDeleteTagEverywhere = onDeleteTagEverywhere
             )
             NoteCard(note = note, recordingKey = item.displayName, onNoteChange = onNoteChange)
+            caseNav?.invoke()
         }
     }
 }

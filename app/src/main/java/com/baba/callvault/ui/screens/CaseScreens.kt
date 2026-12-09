@@ -81,6 +81,7 @@ import com.baba.callvault.R
 import com.baba.callvault.data.cases.Cases
 import com.baba.callvault.data.transcripts.LibraryText
 import com.baba.callvault.integrations.hub.Hub
+import com.baba.callvault.ui.common.CvCard
 import com.baba.callvault.ui.common.CvScaffold
 import com.baba.callvault.ui.theme.LocalCvBrand
 import com.baba.callvault.ui.viewmodels.RecordingPlaybackController
@@ -168,8 +169,10 @@ private fun PlainRow(onClick: () -> Unit, content: @Composable RowScope.() -> Un
 // ---------------------------------------------------------------- (1) Cases list
 
 /**
- * One two-line row per contact: name (with a blue dot when a follow-up is owed), then when and which
- * way; the number of calls at the end. Search on top, a 3-part bar at the bottom.
+ * One card per customer, in the app's own card style (the recording screen's header card, Siax
+ * 9 Dec 2026): a navy circle with a phone and the direction badge, the name with a blue dot when a
+ * follow-up is owed, when, a one-line status, the call count. Search on top; a small «بایگانی ›»
+ * row at the end leads to the old recordings / transcripts / summaries lists.
  */
 @Composable
 fun CasesListScreen(
@@ -188,29 +191,27 @@ fun CasesListScreen(
             (c.name?.contains(q, ignoreCase = true) == true) || (c.phone?.filter { it.isDigit() }?.contains(q.filter { it.isDigit() }.ifEmpty { "\u0000" }) == true)
         }
     }
+    val accent = MaterialTheme.colorScheme.primary
     CvScaffold(
         modifier = modifier.fillMaxSize(),
         title = stringResource(R.string.cases_title),
+        onBack = onBack,
         actions = { RowHelpButton(stringResource(R.string.cases_title), stringResource(R.string.cases_help)) },
-        bottomBar = {
-            Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(vertical = 6.dp), horizontalArrangement = Arrangement.SpaceAround) {
-                BottomItem("▣ " + stringResource(R.string.cases_title), selected = true) {}
-                BottomItem("⌂ " + stringResource(R.string.cases_nav_home), selected = false, onClick = onBack)
-                BottomItem("⚙ " + stringResource(R.string.cases_nav_settings), selected = false, onClick = onOpenSettings)
-            }
-        },
     ) { pad ->
-        LazyColumn(contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = pad.calculateTopPadding(),
-            bottom = pad.calculateBottomPadding() + 16.dp)) {
+        LazyColumn(
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = pad.calculateTopPadding(), bottom = pad.calculateBottomPadding() + 24.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
             item {
                 BasicTextField(
                     value = query, onValueChange = { query = it }, singleLine = true,
-                    textStyle = MaterialTheme.typography.bodyMedium.copy(color = MaterialTheme.colorScheme.onSurface),
-                    cursorBrush = SolidColor(Blue),
-                    modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp),
+                    textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface),
+                    cursorBrush = SolidColor(accent),
+                    modifier = Modifier.fillMaxWidth(),
                     decorationBox = { inner ->
-                        Box(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(16.dp))
-                            .padding(horizontal = 12.dp, vertical = 10.dp)) {
+                        Box(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface, RoundedCornerShape(24.dp))
+                            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(24.dp))
+                            .padding(horizontal = 18.dp, vertical = 14.dp)) {
                             if (query.isEmpty()) Muted("⌕ " + stringResource(R.string.cases_search_hint))
                             inner()
                         }
@@ -219,38 +220,98 @@ fun CasesListScreen(
             }
             if (hubError) item { Muted(stringResource(R.string.cases_hub_offline), Modifier.padding(4.dp), color = Warn) }
             if (loading && cases.isEmpty()) item {
-                Box(Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = Blue) }
+                Box(Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
             }
             if (!loading && shown.isEmpty()) item { Muted(stringResource(R.string.cases_empty), Modifier.padding(12.dp)) }
             items(shown, key = { it.key }) { case ->
-                PlainRow(onClick = { onOpen(case) }) {
-                    Column(Modifier.weight(1f)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            if (case.pending) {
-                                Box(Modifier.size(8.dp).background(Blue, CircleShape)); Spacer(Modifier.width(6.dp))
+                val l = case.latest
+                CvCard(onClick = { onOpen(case) }, contentPadding = PaddingValues(16.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.size(52.dp)) {
+                            Box(Modifier.fillMaxSize().background(accent.copy(alpha = 0.15f), CircleShape), contentAlignment = Alignment.Center) {
+                                Icon(Icons.Filled.Call, null, tint = accent, modifier = Modifier.size(24.dp))
                             }
-                            Text(case.name ?: case.phone ?: stringResource(R.string.case_unknown_number),
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = if (case.pending) FontWeight.Bold else FontWeight.Normal,
-                                maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Box(Modifier.align(Alignment.BottomStart).size(20.dp).background(MaterialTheme.colorScheme.background, CircleShape)
+                                .border(1.dp, MaterialTheme.colorScheme.outline, CircleShape), contentAlignment = Alignment.Center) {
+                                Text(arrow(l), style = MaterialTheme.typography.labelSmall, color = if (l.missed) Warn else MaterialTheme.colorScheme.onSurface)
+                            }
                         }
-                        val l = case.latest
-                        Muted(if (l.missed) stringResource(R.string.case_missed_line, dayHeader(l.startedAtMs), CaseDates.time(l.startedAtMs))
-                              else dayHeader(l.startedAtMs) + " " + CaseDates.time(l.startedAtMs) + " · " + arrow(l),
-                            color = if (l.missed) Warn else MaterialTheme.colorScheme.onSurfaceVariant)
+                        Spacer(Modifier.width(14.dp))
+                        Column(Modifier.weight(1f)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                if (case.pending) { Box(Modifier.size(9.dp).background(accent, CircleShape)); Spacer(Modifier.width(6.dp)) }
+                                Text(case.name ?: case.phone ?: stringResource(R.string.case_unknown_number),
+                                    style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                            Muted(dayHeader(l.startedAtMs) + "، " + CaseDates.time(l.startedAtMs))
+                            val status = if (l.missed) stringResource(R.string.case_outcome_missed) else l.summary?.takeIf { it.isNotBlank() }
+                            if (status != null) Muted(status, color = if (l.missed) Warn else MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        Spacer(Modifier.width(8.dp))
+                        Box(Modifier.background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(14.dp)).padding(horizontal = 10.dp, vertical = 4.dp)) {
+                            Text(CaseDates.digits(case.calls.size.toLong()), style = MaterialTheme.typography.labelMedium)
+                        }
                     }
-                    Muted(CaseDates.digits(case.calls.size.toLong()))
                 }
             }
-            item { Muted("● " + stringResource(R.string.cases_dot_legend), Modifier.padding(top = 8.dp, start = 4.dp), color = Blue) }
+            item {
+                CvCard(onClick = onBack, contentPadding = PaddingValues(horizontal = 18.dp, vertical = 14.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Muted("▤ " + stringResource(R.string.cases_archive_row), Modifier.weight(1f)); Muted("›")
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Locked variant «پ» (Siax, 9 Dec 2026): at the bottom of the recording screen, only ‹ › round
+ * buttons with "2 of 4 · date" and the call's topic between them, and under it how many calls fall
+ * in the last 24 hours, the last week and all time. Same card style as the rest of that screen.
+ */
+@Composable
+fun CaseCallsBar(calls: List<Cases.Call>, index: Int, onOpen: (Cases.Call) -> Unit) {
+    if (calls.size < 2 || index < 0) return
+    val now = System.currentTimeMillis()
+    val older = calls.getOrNull(index + 1)
+    val newer = calls.getOrNull(index - 1)
+    val cur = calls[index]
+    val accent = MaterialTheme.colorScheme.primary
+    CvCard(contentPadding = PaddingValues(12.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            RoundNav("›", newer != null, accent) { newer?.let(onOpen) }
+            Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(stringResource(R.string.case_nav_position, CaseDates.digits(calls.size - index.toLong()), CaseDates.digits(calls.size.toLong()))
+                    + " · " + dayHeader(cur.startedAtMs) + " " + CaseDates.time(cur.startedAtMs),
+                    style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                (older ?: newer)?.let { other ->
+                    Muted(stringResource(if (other === older) R.string.case_nav_previous else R.string.case_nav_next,
+                        dayHeader(other.startedAtMs) + " " + CaseDates.time(other.startedAtMs)) +
+                        (other.summary?.takeIf { it.isNotBlank() }?.let { " · «$it»" } ?: ""))
+                }
+            }
+            RoundNav("‹", older != null, accent) { older?.let(onOpen) }
+        }
+        Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally)) {
+            listOf(Cases.Range.DAY to R.string.case_count_day, Cases.Range.WEEK to R.string.case_count_week, Cases.Range.ALL to R.string.case_count_all)
+                .forEach { (r, label) ->
+                    Box(Modifier.background(accent.copy(alpha = 0.15f), RoundedCornerShape(14.dp)).padding(horizontal = 10.dp, vertical = 4.dp)) {
+                        Text(stringResource(label, CaseDates.digits(Cases.within(calls, r, now).size.toLong())),
+                            style = MaterialTheme.typography.labelMedium, color = accent)
+                    }
+                }
         }
     }
 }
 
 @Composable
-private fun BottomItem(label: String, selected: Boolean, onClick: () -> Unit) {
-    Text(label, modifier = Modifier.clickable(onClick = onClick).padding(horizontal = 14.dp, vertical = 8.dp),
-        style = MaterialTheme.typography.labelLarge, color = if (selected) LightBlue else MaterialTheme.colorScheme.onSurfaceVariant)
+private fun RoundNav(label: String, enabled: Boolean, accent: Color, onClick: () -> Unit) {
+    Box(Modifier.size(44.dp).background(if (enabled) accent.copy(alpha = 0.15f) else MaterialTheme.colorScheme.surfaceVariant, CircleShape)
+        .clickable(enabled = enabled, onClick = onClick), contentAlignment = Alignment.Center) {
+        Text(label, style = MaterialTheme.typography.titleLarge, color = if (enabled) accent else MaterialTheme.colorScheme.outline)
+    }
 }
 
 // ---------------------------------------------------------------- (2) Case page

@@ -410,6 +410,9 @@ fun HomeScreen(
      * back, and the audio it belongs to is on it again.
      */
     var playbackFor by rememberSaveable { mutableStateOf<String?>(null) }
+    // The case a recording was opened from: its calls, newest first, for the ‹ › bar at the bottom of
+    // the recording screen. Empty when the recording was opened from anywhere else.
+    var caseCalls by remember { mutableStateOf<List<Cases.Call>>(emptyList()) }
     // SECTION state, hoisted deliberately — one per list, all of them above the section switch.
     // Each list leaves composition twice over: while a recording is open (`playbackFor == null`
     // below) and whenever another section is showing. Remembered inside, someone who scrolled to the
@@ -815,6 +818,7 @@ fun HomeScreen(
             val closePlayback = {
                 viewModel.stopPlayback()
                 playbackFor = null
+                caseCalls = emptyList()
             }
             BackHandler { closePlayback() }
 
@@ -898,6 +902,13 @@ fun HomeScreen(
                 // question the row's menu asks. This used to delete on the spot with nothing to
                 // stop it, on the one screen where a mis-tap costs the whole recording.
                 onDelete = { confirmDeleteFor = displayName }
+                caseNav = caseCalls.takeIf { list -> list.any { it.recordingName == displayName } }?.let { list ->
+                    {
+                        CaseCallsBar(list, list.indexOfFirst { it.recordingName == displayName }) { target ->
+                            target.recordingName?.let { viewModel.stopPlayback(); playbackFor = it }
+                        }
+                    }
+                },
             )
         }
     }
@@ -1105,7 +1116,17 @@ fun HomeScreen(
                 cases = list,
                 loading = cases == null,
                 hubError = hubError,
-                onOpen = { openCaseKey = it.key },
+                // Straight to the newest call's recording screen (Siax, 9 Dec 2026); the full list of
+                // the case's calls only when nothing in it has audio on this phone.
+                onOpen = { case ->
+                    val playable = case.calls.filter { c -> c.recordingName != null && uiState.recordings.any { it.displayName == c.recordingName } }
+                    if (playable.isNotEmpty()) {
+                        caseCalls = playable
+                        playbackFor = playable.first().recordingName
+                    } else {
+                        openCaseKey = case.key
+                    }
+                },
                 onBack = { onSelectSection(HomeSection.Hub) },
                 onOpenSettings = onOpenSettings,
             )
