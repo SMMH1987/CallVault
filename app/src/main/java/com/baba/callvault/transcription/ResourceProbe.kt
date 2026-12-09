@@ -41,6 +41,7 @@ class ResourceProbe(private val context: Context) {
     private var charge0 = 0L
     private var temp0 = 0
     @Volatile private var peakPssKb = 0L
+    private var startPssKb = 0L
     @Volatile private var worstThermal = 0
     @Volatile private var maxTemp = 0
 
@@ -51,6 +52,7 @@ class ResourceProbe(private val context: Context) {
         charge0 = chargeUah()
         temp0 = batteryTempTenths()
         maxTemp = temp0
+        startPssKb = Debug.getPss()
         sample()
         timer.scheduleWithFixedDelay({ runCatching { sample() } }, PERIOD_MS, PERIOD_MS, TimeUnit.MILLISECONDS)
         return this
@@ -80,6 +82,10 @@ class ResourceProbe(private val context: Context) {
             put("avg_busy_cores", cpu.toDouble() / wall)
             put("cores", Runtime.getRuntime().availableProcessors())
             put("peak_pss_mb", peakPssKb / 1024.0)
+            // PSS covers the WHOLE app process (screens, secretary, caches), so the engine's own cost is
+            // the rise during the job: start PSS is what the app used anyway.
+            put("start_pss_mb", startPssKb / 1024.0)
+            put("engine_pss_mb", (peakPssKb - startPssKb) / 1024.0)
             put("battery_start_pct", level0)
             put("battery_end_pct", level())
             val usedUah = charge0 - chargeUah()

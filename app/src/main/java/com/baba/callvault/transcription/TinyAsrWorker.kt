@@ -105,7 +105,7 @@ class TinyAsrWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ct
         /**
          * Limits for "does not strain the phone" (⚪ our own engineering thresholds, not a standard):
          *  - speed: at most 30 s of work per minute of call (real-time factor RTF <= 0.5);
-         *  - RAM: peak PSS (the app's share of memory) <= 400 MB;
+         *  - RAM: the engine's own rise in PSS (peak minus start; PSS = the app's share of memory) <= 250 MB;
          *  - heat: battery temperature rise <= 4 °C, and Android's thermal status never above LIGHT (1);
          *  - battery: <= 1% per 10 minutes of call audio (only judged when not charging).
          */
@@ -114,7 +114,7 @@ class TinyAsrWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ct
             val pct = m.optInt("battery_start_pct") - m.optInt("battery_end_pct")
             return JSONObject().apply {
                 put("rtf_ok", m.optDouble("rtf", 9.0) <= 0.5)
-                put("ram_ok", m.optDouble("peak_pss_mb", 9e9) <= 400.0)
+                put("ram_ok", m.optDouble("engine_pss_mb", 9e9) <= 250.0)
                 put("heat_ok", m.optDouble("temp_rise_c", 99.0) <= 4.0 && m.optInt("thermal_worst", 9) <= PowerManager.THERMAL_STATUS_LIGHT)
                 put("battery_ok", m.optBoolean("charging") || audioMin <= 0 || pct <= maxOf(1.0, audioMin / 10.0))
             }
