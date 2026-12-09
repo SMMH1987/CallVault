@@ -901,14 +901,14 @@ fun HomeScreen(
                 // Confirm first, and ask which copies when there are two of them — the same
                 // question the row's menu asks. This used to delete on the spot with nothing to
                 // stop it, on the one screen where a mis-tap costs the whole recording.
-                onDelete = { confirmDeleteFor = displayName }
-                caseNav = caseCalls.takeIf { list -> list.any { it.recordingName == displayName } }?.let { list ->
+                onDelete = { confirmDeleteFor = displayName },
+                caseNav = if (caseCalls.any { it.recordingName == displayName }) {
                     {
-                        CaseCallsBar(list, list.indexOfFirst { it.recordingName == displayName }) { target ->
+                        CaseCallsBar(caseCalls, caseCalls.indexOfFirst { it.recordingName == displayName }) { target ->
                             target.recordingName?.let { viewModel.stopPlayback(); playbackFor = it }
                         }
                     }
-                },
+                } else null,
             )
         }
     }
