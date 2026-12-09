@@ -74,4 +74,11 @@
     <string name="case_count_day">24 h: %1$s</string>
     <string name="case_count_week">Week: %1$s</string>
     <string name="case_count_all">All: %1$s</string>
+    <string name="hub_result_sale">Sale</string>
+    <string name="hub_result_promising">Promising</string>
+    <string name="hub_result_needs_follow_up">Needs follow-up</string>
+    <string name="hub_result_resolved">Resolved</string>
+    <string name="hub_result_unresolved">Unresolved</string>
+    <string name="hub_result_lost">Lost</string>
+    <string name="hub_result_no_conversation">No conversation</string>
 </resources>

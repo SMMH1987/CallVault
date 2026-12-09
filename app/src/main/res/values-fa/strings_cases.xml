@@ -74,4 +74,11 @@
     <string name="case_count_day">۲۴ ساعت: %1$s</string>
     <string name="case_count_week">هفته: %1$s</string>
     <string name="case_count_all">همه: %1$s</string>
+    <string name="hub_result_sale">فروش انجام شد</string>
+    <string name="hub_result_promising">امیدوارکننده</string>
+    <string name="hub_result_needs_follow_up">نیاز به پیگیری</string>
+    <string name="hub_result_resolved">حل شد</string>
+    <string name="hub_result_unresolved">حل‌نشده</string>
+    <string name="hub_result_lost">از دست رفت</string>
+    <string name="hub_result_no_conversation">گفتگویی نشد</string>
 </resources>
