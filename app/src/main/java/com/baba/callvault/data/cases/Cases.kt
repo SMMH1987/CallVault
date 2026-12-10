@@ -66,6 +66,20 @@ object Cases {
      * [hubIdOfRecording]) and groups them by normalized number. Calls without a number get a case
      * of their own each, rather than being lumped together as one fake customer.
      */
+    private fun nameKey(name: String?): String? =
+        name?.trim()?.lowercase()?.replace(Regex("\\s+"), " ")?.takeIf { it.isNotEmpty() }?.let { "name:$it" }
+
+    /** A name-only group joins the numbered group whose calls carry the same contact name. */
+    private fun mergeNamesIntoNumbers(byKey: Map<String, List<Call>>): Map<String, List<Call>> {
+        val out = byKey.filterKeys { !it.startsWith("name:") }.mapValues { it.value.toMutableList() }.toMutableMap()
+        for ((key, calls) in byKey) {
+            if (!key.startsWith("name:")) continue
+            val target = out.entries.firstOrNull { e -> e.value.any { nameKey(it.contactName) == key } }
+            if (target != null) target.value += calls else out[key] = calls.toMutableList()
+        }
+        return out
+    }
+
     fun build(hubCalls: List<Call>, localCalls: List<Call>, hubIdOfRecording: (String) -> String?): List<Case> {
         val byHubId = hubCalls.associateBy { it.hubCallId }.toMutableMap()
         val merged = mutableListOf<Call>()
@@ -84,7 +98,10 @@ object Cases {
         }
         merged += byHubId.values
         return merged
-            .groupBy { normalizePhone(it.phone) ?: "call:" + it.key }
+            // One case per person (Siax, 10 Dec 2026): by number, else by contact name, so a
+            // recording with no number still joins the case of the same name.
+            .groupBy { c -> normalizePhone(c.phone) ?: nameKey(c.contactName) ?: ("call:" + c.key) }
+            .let { byKey -> mergeNamesIntoNumbers(byKey) }
             .map { (key, calls) ->
                 val sorted = calls.sortedByDescending { it.startedAtMs }
                 Case(key, sorted.firstNotNullOfOrNull { it.phone }, sorted.firstNotNullOfOrNull { it.contactName }, sorted)
