@@ -133,7 +133,10 @@ internal object LiveSecretary {
     fun onCallEnded() {
         aborted = true
         lineUp?.countDown()
-        if (_ui.value.running) hangup()
+        // Also when the panel already shows "not running" (e.g. after a speech error): the engine may still
+        // be taking a message, and without this it kept speaking hold/filler lines for ~50 s after the caller
+        // hung up (A56 call 10 Dec 10:18 Berlin).
+        if (_ui.value.running || engine != null) hangup()
     }
 
     private fun wire(app: Context, hub: SecretaryHubClient, session: SecretaryHubClient.Session,

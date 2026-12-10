@@ -95,6 +95,8 @@ internal class SonioxEars(
     /** Audio sent so far, and how much of it Soniox has processed (total_audio_proc_ms): the real backlog. */
     @Volatile private var sentMs = 0L
     @Volatile private var procMs = 0L
+    /** When Soniox last told us how far it is ([procMs]). A stale value is not a backlog (see [send]). */
+    @Volatile private var procAt = 0L
 
     override fun behindMs(): Long = if (socket == null) 0 else (sentMs - procMs).coerceAtLeast(0)
 
@@ -206,7 +208,11 @@ internal class SonioxEars(
                 }
                 // The backlog is measured where it really is: audio Soniox has not processed yet. OkHttp's
                 // queueSize() stayed ~0 on the A56 while the kernel buffer held 10-50 s (7 Dec 20:43/20:44).
-                if (ws.queueSize() > STT_RATE.toLong() * MAX_QUEUED_MS / 1000 || behindMs() > MAX_BEHIND_MS) dropped += m
+                // Only a FRESH progress report proves a backlog. Soniox sends nothing while it hears only
+                // silence, so an old procMs made "behind" look stuck at ~3 s: everything was dropped, Soniox got
+                // nothing, never answered, and closed with 408 after 20 s (A56 call 10 Dec 10:18 Berlin).
+                val fresh = android.os.SystemClock.elapsedRealtime() - procAt < PROGRESS_FRESH_MS
+                if (ws.queueSize() > STT_RATE.toLong() * MAX_QUEUED_MS / 1000 || (fresh && behindMs() > MAX_BEHIND_MS)) dropped += m
                 else {
                     ws.send(law.toByteString(0, m)); sentSec += m
                     sentSamples += m
@@ -230,7 +236,7 @@ internal class SonioxEars(
 
     internal fun handle(text: String) {
         val m = runCatching { JSONObject(text) }.getOrNull() ?: return
-        m.optLong("total_audio_proc_ms", -1).takeIf { it >= 0 }?.let { procMs = it }
+        m.optLong("total_audio_proc_ms", -1).takeIf { it >= 0 }?.let { procMs = it; procAt = android.os.SystemClock.elapsedRealtime() }
         if (m.has("error_code")) {
             AppLogger.w("CV:SecTiming", "stt error ${m.optInt("error_code")}: ${m.optString("error_message")}")
             SecretaryTiming.error("stt ${m.optInt("error_code")}: ${m.optString("error_message")}")
@@ -292,6 +298,8 @@ private const val MAX_QUEUED_MS = 2_000L
 private const val STT_RATE = 8_000
 /** Past this much unprocessed audio, new audio is dropped so the secretary hears the present, not the past. */
 private const val MAX_BEHIND_MS = 3_000L
+/** A Soniox progress report older than this is stale: audio is sent again (no drop) until a new one comes. */
+private const val PROGRESS_FRESH_MS = 1_500L
 
 /** ITU-T G.711 μ-law encoder (16-bit linear → 8-bit), the standard bias-and-segment form. */
 internal object Mulaw {

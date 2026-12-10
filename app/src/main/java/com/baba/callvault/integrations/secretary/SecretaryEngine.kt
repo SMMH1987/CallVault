@@ -365,6 +365,7 @@ class SecretaryEngine(
 
     /** Called about once a second: re-prompts after silence, then gives up; rings the staff, then takes a message. */
     fun tick() {
+        if (finished || state.phase.finished) return            // never speak after the call is over
         if (state.phase == Phase.THINKING) { maybeFiller(askNo); return }
         if (state.phase == Phase.CALLING_STAFF) {
             val now = clock()
