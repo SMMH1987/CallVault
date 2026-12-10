@@ -69,13 +69,18 @@ object Cases {
     private fun nameKey(name: String?): String? =
         name?.trim()?.lowercase()?.replace(Regex("\\s+"), " ")?.takeIf { it.isNotEmpty() }?.let { "name:$it" }
 
-    /** A name-only group joins the numbered group whose calls carry the same contact name. */
+    /**
+     * One case per contact: groups that share a contact name are joined, whether they have no
+     * number or another number of the same contact (a contact with two SIMs is still one person).
+     */
     private fun mergeNamesIntoNumbers(byKey: Map<String, List<Call>>): Map<String, List<Call>> {
-        val out = byKey.filterKeys { !it.startsWith("name:") }.mapValues { it.value.toMutableList() }.toMutableMap()
+        val out = linkedMapOf<String, MutableList<Call>>()
+        val ownerOfName = hashMapOf<String, String>()
         for ((key, calls) in byKey) {
-            if (!key.startsWith("name:")) continue
-            val target = out.entries.firstOrNull { e -> e.value.any { nameKey(it.contactName) == key } }
-            if (target != null) target.value += calls else out[key] = calls.toMutableList()
+            val names = calls.mapNotNull { nameKey(it.contactName) }.toSet()
+            val target = names.firstNotNullOfOrNull { ownerOfName[it] }
+            if (target != null) out.getValue(target) += calls else out[key] = calls.toMutableList()
+            names.forEach { ownerOfName.putIfAbsent(it, target ?: key) }
         }
         return out
     }
