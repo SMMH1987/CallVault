@@ -109,6 +109,29 @@ print()
 sys.exit(0 if ok else 1)
 PY
   fi
+  if [ "$FLAVOR" = full ]; then
+    # Regression scenarios (Siax 10 Dec 2026: caught by tests, not by real calls). A56 call 10 Dec 10:18:
+    # speech-to-text starved after a silent start (408), and the secretary kept talking after hang-up.
+    for SC in silent_start hangup_mid; do
+      adb shell "am broadcast -n $PKG/com.baba.callvault.debug.SecretaryE2eReceiver -a com.baba.callvault.debug.SECRETARY_E2E --es url '$HUB_URL' --es key '$DEVICE_KEY' --es lines 'قیمت گل رز شاخه‌ای چنده؟' --es voice 1 --es scenario $SC" > /dev/null
+      R=""
+      for i in $(seq 1 120); do sleep 2; R=$(adb shell run-as "$PKG" cat files/secretary-e2e.json 2>/dev/null | tr -d '\r'); [ -n "$R" ] && break; done
+      echo "$R" > "$OUT/scenario-$SC.json"
+      python3 - "$OUT/scenario-$SC.json" "$SC" >> "$SUMMARY" <<'PY' || FAILS=$((FAILS+1))
+import json, sys
+try:
+    d = json.load(open(sys.argv[1], encoding="utf-8"))
+except Exception:
+    print(f"\n❌ scenario `{sys.argv[2]}`: no result within 4 minutes"); sys.exit(1)
+ok = d.get("ok") is True
+heard = "; ".join(c.get("heard", "") for c in d.get("customer_recognition", [])) or "-"
+print(f"\n{'✅' if ok else '❌'} scenario `{sys.argv[2]}` · heard: {heard} · stt error: {d.get('stt_error', '-')}"
+      f" · said after hang-up: {d.get('said_after_hangup', '-')} · end: {d.get('phase', '-')} / {d.get('outcome', '-')}"
+      + (f" · error: `{d['error']}`" if d.get("error") else ""))
+sys.exit(0 if ok else 1)
+PY
+    done
+  fi
   adb uninstall "$PKG" > /dev/null 2>&1   # free the emulator's storage for the next edition
   echo "::endgroup::"
 done

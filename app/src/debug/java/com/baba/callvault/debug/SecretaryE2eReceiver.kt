@@ -51,12 +51,16 @@ class SecretaryE2eReceiver : BroadcastReceiver() {
         if (lines.isEmpty()) { Log.i(TAG, "settings saved; no lines to test"); return }
         val voice = intent.getStringExtra("voice") == "1"
         val chainWait = intent.getStringExtra("chain")?.toIntOrNull() ?: 0     // seconds to wait for transcript + summary; 0 = no chain test
+        // Scenario (Siax 10 Dec 2026: bugs must be caught by tests, not by real calls), voice mode only:
+        //   silent_start  the caller is silent 7 s after the greeting, then speaks (STT must not starve)
+        //   hangup_mid    the call ends while the secretary answers; nothing may be said afterwards
+        val scenario = intent.getStringExtra("scenario").orEmpty()
         File(app.filesDir, "secretary-e2e.json").delete()
-        Thread({ run(app, prefs.getAvanegarServerUrl(), prefs.getAvanegarDeviceKey(), lines, voice, chainWait) }, "secretary-e2e").start()
+        Thread({ run(app, prefs.getAvanegarServerUrl(), prefs.getAvanegarDeviceKey(), lines, voice, chainWait, scenario) }, "secretary-e2e").start()
     }
 
-    private fun run(app: Context, url: String, key: String, lines: List<String>, voice: Boolean, chainWait: Int) {
-        val out = JSONObject().put("hub", url).put("started_at", System.currentTimeMillis())
+    private fun run(app: Context, url: String, key: String, lines: List<String>, voice: Boolean, chainWait: Int, scenario: String = "") {
+        val out = JSONObject().put("hub", url).put("started_at", System.currentTimeMillis()).put("scenario", scenario.ifBlank { "normal" })
         val turns = JSONArray()
         try {
             val hub = SecretaryHubClient(url, key)
@@ -66,8 +70,10 @@ class SecretaryE2eReceiver : BroadcastReceiver() {
             if (voice) {
                 val keys = session.speech ?: throw IllegalStateException("voice test: the hub gave no Soniox keys")
                 out.put("mode", "voice")
-                val pieces = runVoice(app, hub, session, keys, lines, out, turns)
-                if (chainWait > 0) CallChainTest.run(File(app.filesDir, "audio"), url, key, pieces, out, chainWait)
+                val pieces = runVoice(app, hub, session, keys, lines, out, turns, scenario)
+                com.baba.callvault.utils.AppLogger.i(TAG, "scenario ${out.optString("scenario")}: ${if (out.optBoolean("ok")) "PASS" else "FAIL"} " +
+                    "error=${out.optString("error", "-")} stt_error=${out.optString("stt_error", "-")} said_after_hangup=${out.optInt("said_after_hangup", -1)}")
+                if (chainWait > 0 && scenario.isBlank()) CallChainTest.run(File(app.filesDir, "audio"), url, key, pieces, out, chainWait)
                 out.put("turns", turns)
                 File(app.filesDir, "secretary-e2e.json").writeText(out.toString(2))
                 Log.i(TAG, "RESULT " + out.toString())
@@ -121,7 +127,8 @@ class SecretaryE2eReceiver : BroadcastReceiver() {
     }
 
     private fun runVoice(app: Context, hub: SecretaryHubClient, session: SecretaryHubClient.Session,
-                         keys: SecretaryHubClient.SpeechKeys, lines: List<String>, out: JSONObject, turns: JSONArray): List<CallChainTest.Piece> {
+                         keys: SecretaryHubClient.SpeechKeys, lines: List<String>, out: JSONObject, turns: JSONArray,
+                         scenario: String = ""): List<CallChainTest.Piece> {
         val cache = File(app.filesDir, "customer").apply { mkdirs() }
         val audio = File(app.filesDir, "audio").apply { mkdirs(); listFiles()?.forEach { it.delete() } }
         val secVoice = keys.voice?.takeIf { it.isNotBlank() } ?: com.baba.callvault.integrations.secretary.Soniox.DEFAULT_VOICE
@@ -167,6 +174,10 @@ class SecretaryE2eReceiver : BroadcastReceiver() {
         loop.execute { e.start(session.say) }
         out.put("greeting", session.say)
         if (spoken.poll(40, TimeUnit.SECONDS) == null) out.put("error", "greeting was not spoken within 40 s")
+        if (scenario == "silent_start") {
+            // The feed gives real-time silence meanwhile; the old stale-backlog check dropped everything after ~3 s.
+            Thread.sleep(SILENT_START_MS); out.put("silence_ms", SILENT_START_MS)
+        }
         val customer = JSONArray()
         val custPcm = mutableListOf<ByteArray>()
         var made = 0
@@ -181,7 +192,22 @@ class SecretaryE2eReceiver : BroadcastReceiver() {
             custPcm.add(pcm)
             SyntheticVoice.wav(File(audio, "%02d-customer.wav".format(i * 2 + 1)), pcm, 16_000)
             val before = heard.size
+            val saidBefore = said.size
             feed.push(pcm)
+            if (scenario == "hangup_mid") {
+                // Hang up as soon as the secretary starts its answer, then keep the engine ticking like the app does.
+                val until = System.currentTimeMillis() + 90_000
+                while (said.size == saidBefore && System.currentTimeMillis() < until) Thread.sleep(50)
+                if (said.size == saidBefore) { out.put("error", "the secretary never started an answer to: $line"); break }
+                Thread.sleep(400)                                     // mid-sentence
+                val atHangup = said.size
+                loop.execute { e.hangup() }
+                repeat(10) { Thread.sleep(1000); loop.execute { e.tick() } }
+                out.put("said_after_hangup", said.size - atHangup)
+                customer.put(JSONObject().put("said", line).put("heard", heard.drop(before).joinToString(" "))
+                    .put("likeness", SyntheticVoice.likeness(line, heard.drop(before).joinToString(" "))))
+                break
+            }
             if (spoken.poll(90, TimeUnit.SECONDS) == null) { out.put("error", "no spoken answer within 90 s to: $line"); break }
             val got = heard.drop(before).joinToString(" ")
             customer.put(JSONObject().put("said", line).put("heard", got).put("likeness", SyntheticVoice.likeness(line, got)))
@@ -212,7 +238,11 @@ class SecretaryE2eReceiver : BroadcastReceiver() {
         }
         fun avg(a: JSONArray) = if (a.length() == 0) 0.0 else (0 until a.length()).sumOf { a.getJSONObject(it).getDouble("likeness") } / a.length()
         out.put("customer_likeness_avg", avg(customer)).put("secretary_likeness_avg", avg(trip))
-        out.put("ok", !out.has("error") && !out.has("stt_error") && turns.length() > 0 && avg(customer) >= 0.6 && avg(trip) >= 0.6)
+        out.put("ok", when (scenario) {
+            // cut-off answer: its round trip is partial by design, so only what this scenario is about is checked
+            "hangup_mid" -> !out.has("error") && !out.has("stt_error") && out.optInt("said_after_hangup", -1) == 0 && st.phase.finished
+            else -> !out.has("error") && !out.has("stt_error") && turns.length() > 0 && avg(customer) >= 0.6 && avg(trip) >= 0.6
+        })
         loop.shutdown(); io.shutdown()
         return pieces
     }
@@ -220,5 +250,8 @@ class SecretaryE2eReceiver : BroadcastReceiver() {
     private fun <T> state(loop: java.util.concurrent.ExecutorService, read: () -> T): T =
         loop.submit<T> { read() }.get(5, TimeUnit.SECONDS)
 
-    companion object { private const val TAG = "SecretaryE2E" }
+    companion object {
+        private const val TAG = "SecretaryE2E"
+        private const val SILENT_START_MS = 7_000L
+    }
 }
