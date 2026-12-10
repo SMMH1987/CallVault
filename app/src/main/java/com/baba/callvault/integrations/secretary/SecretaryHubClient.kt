@@ -34,7 +34,9 @@ internal class SecretaryHubClient(baseUrl: String, private val token: String) {
                        val playbookVersion: String = "", val texts: Map<String, String> = emptyMap(),
                        val timers: Map<String, Long> = emptyMap(),
                        /** The company's switches for new behaviours (all off unless the dashboard turned them on). */
-                       val features: Map<String, Boolean> = emptyMap())
+                       val features: Map<String, Boolean> = emptyMap(),
+                       /** Words that never count as a barge-in («آره», «بله»…; switch 'smart_barge_in'). */
+                       val bargeInIgnore: Set<String> = emptySet())
 
     data class Voice(val id: String, val label: String, val gender: String?)
 
@@ -51,6 +53,48 @@ internal class SecretaryHubClient(baseUrl: String, private val token: String) {
         val j = JSONObject(request("POST", "/v1/secretary/sessions/$sessionId/turn", body.toString()))
         return SecretaryEngine.Reply(j.optString("say"), j.optString("action", "transfer"), j.optBoolean("order_complete"),
             listenExtraMs = j.optJSONObject("listen")?.optLong("extra_ms") ?: 0L)
+    }
+
+    /**
+     * Switch 'stream_reply': the same turn as NDJSON lines (hub POST …/turn-stream). Each {"say_part"} goes
+     * to [onPart] at once, in order; the {"final"} line is the usual answer, and its say_rest (what is still
+     * to be spoken) becomes [SecretaryEngine.Reply.say]. {"error", status} counts as a failed turn.
+     */
+    fun turnStream(sessionId: String, text: String, unsure: List<String> = emptyList(), onPart: (String) -> Unit): SecretaryEngine.Reply {
+        val body = JSONObject().put("text", text)
+        if (unsure.isNotEmpty()) body.put("unsure", org.json.JSONArray(unsure.take(20)))
+        val bytes = body.toString().toByteArray(Charsets.UTF_8)
+        val conn = (URL("$base/v1/secretary/sessions/$sessionId/turn-stream").openConnection() as HttpURLConnection).apply {
+            requestMethod = "POST"; connectTimeout = 10_000; readTimeout = 25_000; doOutput = true
+            setRequestProperty("Authorization", "Bearer $token")
+            setRequestProperty("Accept", "application/x-ndjson")
+            setRequestProperty("Content-Type", "application/json; charset=utf-8")
+            setFixedLengthStreamingMode(bytes.size)
+        }
+        try {
+            conn.outputStream.use { it.write(bytes) }
+            val code = conn.responseCode
+            if (code !in 200..299) throw HubError(code, runCatching { conn.errorStream?.bufferedReader()?.use { it.readText() } }.getOrNull().orEmpty().take(300))
+            conn.inputStream.bufferedReader(Charsets.UTF_8).useLines { lines ->
+                for (line in lines) {
+                    if (line.isBlank()) continue
+                    val j = runCatching { JSONObject(line) }.getOrNull() ?: continue
+                    when {
+                        j.has("say_part") -> j.optString("say_part").takeIf { it.isNotBlank() }?.let(onPart)
+                        j.has("final") -> {
+                            val f = j.getJSONObject("final")
+                            return SecretaryEngine.Reply(f.optString("say_rest", f.optString("say")), f.optString("action", "transfer"),
+                                f.optBoolean("order_complete"), listenExtraMs = f.optJSONObject("listen")?.optLong("extra_ms") ?: 0L,
+                                streamed = true)
+                        }
+                        j.has("error") -> throw HubError(j.optInt("status", 500), j.optString("error").take(300))
+                    }
+                }
+            }
+            throw IOException("turn stream ended without a final answer")
+        } finally {
+            conn.disconnect()
+        }
     }
 
     fun staffMissed(sessionId: String, say: String) {
@@ -156,7 +200,8 @@ internal class SecretaryHubClient(baseUrl: String, private val token: String) {
             // 25 = the hub's default (an older hub that sends none); was 12 here, a second, different default.
             return Session(j.getString("id"), j.getString("say"), j.optString("transfer_message"),
                 j.optString("goodbye"), j.optInt("max_turns", 25), speech,
-                pb?.optString("version").orEmpty(), texts, timers, features)
+                pb?.optString("version").orEmpty(), texts, timers, features,
+                pb?.optJSONArray("barge_in_ignore")?.let { a -> (0 until a.length()).map { a.optString(it).trim() }.filter { it.isNotEmpty() }.toSet() } ?: emptySet())
         }
     }
 }
