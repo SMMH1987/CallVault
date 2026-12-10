@@ -170,8 +170,14 @@ internal object LiveSecretary {
             override fun turnStream(text: String, onPart: (String) -> Unit): SecretaryEngine.Reply {
                 val t0 = android.os.SystemClock.elapsedRealtime()
                 val unsure = ears.lastUnsure.filter { it in text }
-                return hub.turnStream(session.id, text, unsure, onPart).also {
-                    SecretaryTiming.hub(android.os.SystemClock.elapsedRealtime() - t0)
+                var firstPart = -1L
+                return hub.turnStream(session.id, text, unsure) { part ->
+                    if (firstPart < 0) firstPart = android.os.SystemClock.elapsedRealtime() - t0
+                    onPart(part)
+                }.also {
+                    val total = android.os.SystemClock.elapsedRealtime() - t0
+                    SecretaryTiming.hub(total)
+                    SecretaryTiming.stream(firstPart, total)     // did sentences really come early? (blind round 1)
                     if (it.action == "transfer") SecretaryTiming.handover("the model asked for a colleague (staff called)")
                 }
             }
@@ -209,7 +215,7 @@ internal object LiveSecretary {
                     session.transferText.ifBlank { session.texts["transfer"] ?: "شما را به همکارم وصل می‌کنم." },
                     session.texts, session.timers).copy(
                     streamReply = session.features["stream_reply"] == true,
-                    bargeInIgnore = session.bargeInIgnore),
+                    bargeInIgnore = session.bargeInIgnore, fillers = session.fillers),
                 inHours = inWorkHours(app), ringStaff = inWorkHours(app) || offHoursAlert(app) == "ring",
                 phoneKnown = !callerPhone.isNullOrBlank(), texts = session.texts,
             ),

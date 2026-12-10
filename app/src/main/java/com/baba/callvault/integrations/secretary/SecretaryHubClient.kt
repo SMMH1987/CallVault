@@ -36,7 +36,9 @@ internal class SecretaryHubClient(baseUrl: String, private val token: String) {
                        /** The company's switches for new behaviours (all off unless the dashboard turned them on). */
                        val features: Map<String, Boolean> = emptyMap(),
                        /** Words that never count as a barge-in («آره», «بله»…; switch 'smart_barge_in'). */
-                       val bargeInIgnore: Set<String> = emptySet())
+                       val bargeInIgnore: Set<String> = emptySet(),
+                       /** Short filler lines in the company's tone, used one per gap in turn (playbook "fillers"). */
+                       val fillers: List<String> = emptyList())
 
     data class Voice(val id: String, val label: String, val gender: String?)
 
@@ -201,7 +203,8 @@ internal class SecretaryHubClient(baseUrl: String, private val token: String) {
             return Session(j.getString("id"), j.getString("say"), j.optString("transfer_message"),
                 j.optString("goodbye"), j.optInt("max_turns", 25), speech,
                 pb?.optString("version").orEmpty(), texts, timers, features,
-                pb?.optJSONArray("barge_in_ignore")?.let { a -> (0 until a.length()).map { a.optString(it).trim() }.filter { it.isNotEmpty() }.toSet() } ?: emptySet())
+                pb?.optJSONArray("barge_in_ignore")?.let { a -> (0 until a.length()).map { a.optString(it).trim() }.filter { it.isNotEmpty() }.toSet() } ?: emptySet(),
+                pb?.optJSONArray("fillers")?.let { a -> (0 until a.length()).map { a.optString(it).trim() }.filter { it.isNotEmpty() } } ?: emptyList())
         }
     }
 }

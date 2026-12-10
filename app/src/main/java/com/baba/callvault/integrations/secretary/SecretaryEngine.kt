@@ -177,6 +177,8 @@ class SecretaryEngine(
         /** Switch 'filler' (off = 0): no hub answer after this long, say [fillerText] once (PolyAI filler phrases). */
         val fillerAfterMs: Long = 0,
         val fillerText: String = "",
+        /** Several short fillers: ONE per gap, in turn across the call (blind round 1: «آهان» and «بله» together sounded wrong). */
+        val fillers: List<String> = emptyList(),
         /** Switch 'backchannel' (off by default): a short «اوهوم» once while the caller talks long (Retell backchannel). */
         val backchannel: Boolean = false,
         val backchannelText: String = "",
@@ -239,6 +241,7 @@ class SecretaryEngine(
     /** Filler: when the current question went to the hub, and whether «یه لحظه…» was already said for it. */
     private var askedAt = 0L
     private var askNo = 0
+    private var fillerTurn = 0
     // stream_reply: the answer's utterance id once its first sentence came (-1 = waiting), its queue, its end
     private var streamId = -1
     private val streamQueue = ArrayDeque<String>()
@@ -265,7 +268,7 @@ class SecretaryEngine(
     /** Sentences that are the same in every call: worth saving as audio for when the voice service fails. */
     fun fixedPhrases(greeting: String): Set<String> = setOf(greeting, config.transferText, config.repromptText,
         config.holdText, config.holdAgainText, config.staffHereText, config.noStaffText, config.messageTakenText,
-        config.sorryText, config.noInputText, config.fillerText, config.backchannelText).filter { it.isNotBlank() }.toSet()
+        config.sorryText, config.noInputText, config.fillerText, config.backchannelText).plus(config.fillers).filter { it.isNotBlank() }.toSet()
 
     fun start(greeting: String) {
         if (state.phase != Phase.IDLE) return
@@ -382,12 +385,14 @@ class SecretaryEngine(
 
     private fun maybeFiller(no: Int) {
         if (no != askNo || state.phase != Phase.THINKING || fillerSaid || !mouthOk) return
-        if (config.fillerAfterMs <= 0 || config.fillerText.isBlank() || clock() - askedAt < config.fillerAfterMs) return
+        val line = if (config.fillers.isNotEmpty()) config.fillers[fillerTurn % config.fillers.size] else config.fillerText
+        if (config.fillerAfterMs <= 0 || line.isBlank() || clock() - askedAt < config.fillerAfterMs) return
         fillerSaid = true
+        fillerTurn++
         fillerPlaying = true
         val id = ++utterance
-        update(state.copy(lines = state.lines + Line(Speaker.AGENT, config.fillerText)))
-        mouth.say(config.fillerText) { post { if (id == utterance) fillerPlaying = false } }
+        update(state.copy(lines = state.lines + Line(Speaker.AGENT, line)))
+        mouth.say(line) { post { if (id == utterance) fillerPlaying = false } }
     }
 
     private fun maybeBackchannel(t: String) {
