@@ -26,6 +26,10 @@ import kotlinx.coroutines.flow.asStateFlow
  * Runs one live secretary conversation: asks the hub for a session, wires Soniox speech in and out
  * through the chosen [AudioRoute], and exposes the conversation for the screen. One at a time.
  */
+/** Pure rule behind [LiveSecretary.onCallEnded], unit-tested: an existing engine is always told the call ended,
+ *  whatever the panel shows (A56 call 10 Dec 10:18: the panel said "not running" and the engine talked on). */
+internal fun endReachesEngine(panelRunning: Boolean, hasEngine: Boolean): Boolean = panelRunning || hasEngine
+
 internal object LiveSecretary {
 
     data class Ui(
@@ -136,7 +140,7 @@ internal object LiveSecretary {
         // Also when the panel already shows "not running" (e.g. after a speech error): the engine may still
         // be taking a message, and without this it kept speaking hold/filler lines for ~50 s after the caller
         // hung up (A56 call 10 Dec 10:18 Berlin).
-        if (_ui.value.running || engine != null) hangup()
+        if (endReachesEngine(_ui.value.running, engine != null)) hangup()
     }
 
     private fun wire(app: Context, hub: SecretaryHubClient, session: SecretaryHubClient.Session,
