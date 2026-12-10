@@ -79,12 +79,21 @@ internal object SecretaryTiming {
     private var counts = JSONObject()
     private var longestSilence = 0L
 
+    private var stream = JSONArray()
+
+    /** stream_reply per turn: ms from the request to the first say_part (-1 = none came) and to the final line. */
+    @Synchronized
+    fun stream(firstPartMs: Long, finalMs: Long) {
+        if (stream.length() < 60) stream.put(JSONObject().put("first_part_ms", firstPartMs).put("final_ms", finalMs))
+        AppLogger.i(TAG, "stream: first_part=${firstPartMs} ms final=${finalMs} ms")
+    }
+
     @Synchronized
     fun count(name: String) { counts.put(name, counts.optInt(name) + 1) }
 
     @Synchronized
     fun reset() {
-        counts = JSONObject(); longestSilence = 0
+        counts = JSONObject(); longestSilence = 0; stream = JSONArray()
         spoken = JSONArray(); speakingSince = -1L; speakingText = null; greeted = false
         stages = JSONObject(); turns = JSONArray(); errors = JSONArray(); handover = null; playbook = null; features = emptyList()
         behindMax = 0; droppedMs = 0; speechConnectMs = -1
@@ -138,7 +147,7 @@ internal object SecretaryTiming {
     @Synchronized
     fun snapshot(): JSONObject = JSONObject()
         .put("stages_ms", stages).put("turns", turns).put("errors", errors).put("spoken", spoken)
-        .put("counts", counts).put("longest_silence_ms", longestSilence)
+        .put("counts", counts).put("stream", stream).put("longest_silence_ms", longestSilence)
         .put("handover", handover ?: JSONObject.NULL)
         .put("playbook", playbook ?: JSONObject.NULL)
         .put("features", JSONArray(features))

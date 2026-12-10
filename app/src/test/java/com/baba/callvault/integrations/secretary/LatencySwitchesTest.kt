@@ -81,4 +81,30 @@ class LatencySwitchesTest {
         r.now = 2_000; r.runTimers()
         assertEquals(listOf("سلام، گل‌فروشی", "بفرمایید"), r.said)
     }
+
+    @Test fun `one filler per gap, in turn across the call`() {
+        val cfg = base.copy(fillerAfterMs = 1_200, fillers = listOf("آهان", "بله", "یه لحظه"))
+        val slow = object : SecretaryEngine.Brain {           // the hub answers only when we say so
+            override fun turn(text: String): Reply = Reply("جواب", "continue", false)
+            override fun takeover() {}
+            override fun end(outcome: String?, talkSeconds: Int) {}
+        }
+        val said = mutableListOf<String>()
+        val timers = mutableListOf<Pair<Long, () -> Unit>>()
+        var now = 0L
+        val jobs = mutableListOf<() -> Unit>()
+        val e = SecretaryEngine(slow,
+            object : SecretaryEngine.Mouth { override fun say(text: String, onDone: (String?) -> Unit) { said += text; onDone(null) }; override fun stop() {} },
+            object : SecretaryEngine.Ears { override fun start() {}; override fun stop() {} },
+            cfg, post = { it() }, background = { jobs += it }, clock = { now }, onState = {},
+            later = { ms, b -> timers += (now + ms) to b })
+        e.start("سلام")
+        repeat(3) { i ->
+            e.onFinal("سؤال $i")
+            now += 1_200; timers.toList().forEach { it.second() }; timers.clear()
+            e.tick(); e.tick()                                  // no second filler in the same gap
+            jobs.removeAt(0)()                                  // the answer arrives
+        }
+        assertEquals(listOf("سلام", "آهان", "جواب", "بله", "جواب", "یه لحظه", "جواب"), said)
+    }
 }
