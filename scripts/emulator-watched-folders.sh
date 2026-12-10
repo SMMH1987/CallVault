@@ -33,7 +33,7 @@ adb logcat -c; adb logcat -v threadtime > "$OUT/logcat.txt" 2>&1 & LC=$!
 APK=$(ls app/build/outputs/apk/full/debug/*.apk | head -1)
 adb install -r -g "$APK" > "$OUT/install.txt" 2>&1 && ok "app installed" || bad "install failed: $(tail -1 "$OUT/install.txt")"
 adb shell monkey -p $PKG -c android.intent.category.LAUNCHER 1 > /dev/null 2>&1; sleep 6
-R=$(adb shell "am broadcast -n $PKG/com.baba.callvault.debug.WatchedE2eReceiver -a com.baba.callvault.debug.WATCHED_E2E --es url http://10.0.2.2:8766 --es key hdv_e2e_test --es dir WatchedE2E" | tr -d '\r')
+R=$(adb shell "am broadcast -n $PKG/com.baba.callvault.debug.WatchedE2eReceiver -a com.baba.callvault.debug.WATCHED_E2E --es url http://10.0.2.2:8766 --es key hdv_e2e_test" | tr -d '\r')
 echo "broadcast: \`$(echo "$R" | tail -1)\`" >> "$S"
 
 adb shell mkdir -p $TMP; adb shell chmod 777 $TMP; adb shell run-as $PKG mkdir -p "$DIR"
