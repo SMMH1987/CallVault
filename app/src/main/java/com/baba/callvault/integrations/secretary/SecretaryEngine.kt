@@ -249,7 +249,7 @@ class SecretaryEngine(
     private var cutText = ""
     private var cutPhase = Phase.SPEAKING
     private var cutAt = 0L
-    private var lastFinalAt = 0L
+    private var lastFinalAt = Long.MIN_VALUE
     private var resumeToken = 0
     private var fillerSaid = false
     private var fillerPlaying = false
