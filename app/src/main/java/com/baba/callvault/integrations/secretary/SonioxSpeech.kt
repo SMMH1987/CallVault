@@ -211,8 +211,7 @@ internal class SonioxEars(
                 // Only a FRESH progress report proves a backlog. Soniox sends nothing while it hears only
                 // silence, so an old procMs made "behind" look stuck at ~3 s: everything was dropped, Soniox got
                 // nothing, never answered, and closed with 408 after 20 s (A56 call 10 Dec 10:18 Berlin).
-                val fresh = android.os.SystemClock.elapsedRealtime() - procAt < PROGRESS_FRESH_MS
-                if (ws.queueSize() > STT_RATE.toLong() * MAX_QUEUED_MS / 1000 || (fresh && behindMs() > MAX_BEHIND_MS)) dropped += m
+                if (sttShouldDrop(ws.queueSize(), behindMs(), android.os.SystemClock.elapsedRealtime() - procAt)) dropped += m
                 else {
                     ws.send(law.toByteString(0, m)); sentSec += m
                     sentSamples += m
@@ -300,6 +299,14 @@ private const val STT_RATE = 8_000
 private const val MAX_BEHIND_MS = 3_000L
 /** A Soniox progress report older than this is stale: audio is sent again (no drop) until a new one comes. */
 private const val PROGRESS_FRESH_MS = 1_500L
+
+/**
+ * Drop this frame instead of sending it? Pure, so a JVM test can replay the 10 Dec 10:18 log shape.
+ * [queuedBytes] OkHttp's own queue; [behindMs] audio sent minus audio Soniox reported processed;
+ * [progressAgeMs] how long ago that report came. Only a fresh report proves a real backlog.
+ */
+internal fun sttShouldDrop(queuedBytes: Long, behindMs: Long, progressAgeMs: Long): Boolean =
+    queuedBytes > STT_RATE.toLong() * MAX_QUEUED_MS / 1000 || (progressAgeMs < PROGRESS_FRESH_MS && behindMs > MAX_BEHIND_MS)
 
 /** ITU-T G.711 μ-law encoder (16-bit linear → 8-bit), the standard bias-and-segment form. */
 internal object Mulaw {
