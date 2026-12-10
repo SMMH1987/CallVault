@@ -81,4 +81,6 @@
     <string name="hub_result_unresolved">Unresolved</string>
     <string name="hub_result_lost">Lost</string>
     <string name="hub_result_no_conversation">No conversation</string>
+    <string name="cases_all_sections">All sections</string>
+    <string name="cases_settings">Settings</string>
 </resources>

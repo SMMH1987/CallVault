@@ -66,6 +66,25 @@ object Cases {
      * [hubIdOfRecording]) and groups them by normalized number. Calls without a number get a case
      * of their own each, rather than being lumped together as one fake customer.
      */
+    private fun nameKey(name: String?): String? =
+        name?.trim()?.lowercase()?.replace(Regex("\\s+"), " ")?.takeIf { it.isNotEmpty() }?.let { "name:$it" }
+
+    /**
+     * One case per contact: groups that share a contact name are joined, whether they have no
+     * number or another number of the same contact (a contact with two SIMs is still one person).
+     */
+    private fun mergeNamesIntoNumbers(byKey: Map<String, List<Call>>): Map<String, List<Call>> {
+        val out = linkedMapOf<String, MutableList<Call>>()
+        val ownerOfName = hashMapOf<String, String>()
+        for ((key, calls) in byKey) {
+            val names = calls.mapNotNull { nameKey(it.contactName) }.toSet()
+            val target = names.firstNotNullOfOrNull { ownerOfName[it] }
+            if (target != null) out.getValue(target) += calls else out[key] = calls.toMutableList()
+            names.forEach { ownerOfName.putIfAbsent(it, target ?: key) }
+        }
+        return out
+    }
+
     fun build(hubCalls: List<Call>, localCalls: List<Call>, hubIdOfRecording: (String) -> String?): List<Case> {
         val byHubId = hubCalls.associateBy { it.hubCallId }.toMutableMap()
         val merged = mutableListOf<Call>()
@@ -84,7 +103,10 @@ object Cases {
         }
         merged += byHubId.values
         return merged
-            .groupBy { normalizePhone(it.phone) ?: "call:" + it.key }
+            // One case per person (Siax, 10 Dec 2026): by number, else by contact name, so a
+            // recording with no number still joins the case of the same name.
+            .groupBy { c -> normalizePhone(c.phone) ?: nameKey(c.contactName) ?: ("call:" + c.key) }
+            .let { byKey -> mergeNamesIntoNumbers(byKey) }
             .map { (key, calls) ->
                 val sorted = calls.sortedByDescending { it.startedAtMs }
                 Case(key, sorted.firstNotNullOfOrNull { it.phone }, sorted.firstNotNullOfOrNull { it.contactName }, sorted)

@@ -38,6 +38,23 @@ class CasesTest {
         assertEquals(2, cases[0].calls.size)
     }
 
+    @Test fun `one case per person even when some calls carry no number`() {
+        fun named(key: String, phone: String?, t: Long, name: String) = Cases.Call(key, phone, name, t, true, "answered", 10, null, null, "$key.m4a")
+        val local = listOf(named("a", "09121234567", 3 * day, "Hamed Salehi"), named("b", null, 2 * day, "Hamed  Salehi"),
+            named("c", null, 1 * day, "hamed salehi"), named("d", null, 1 * day, "Jamal"), named("e", null, 0, "Jamal"))
+        val cases = Cases.build(emptyList(), local) { null }
+        assertEquals(2, cases.size)
+        assertEquals(3, cases.first { it.phone != null }.calls.size)
+        assertEquals(2, cases.first { it.phone == null }.calls.size)
+    }
+
+    @Test fun `two numbers of one contact are one case`() {
+        fun named(key: String, phone: String?, t: Long, name: String) = Cases.Call(key, phone, name, t, true, "answered", 10, null, null, "$key.m4a")
+        val cases = Cases.build(emptyList(), listOf(named("a", "09121111111", 2 * day, "Mydear Jan"), named("b", "09352222222", day, "Mydear Jan"))) { null }
+        assertEquals(1, cases.size)
+        assertEquals(2, cases[0].calls.size)
+    }
+
     @Test fun `calls without a number are not lumped together`() {
         val cases = Cases.build(listOf(call("hub:1", null, 1, hub = "1"), call("hub:2", null, 2, hub = "2")), emptyList()) { null }
         assertEquals(2, cases.size)

@@ -8,6 +8,8 @@
 
 package com.baba.callvault.ui.screens
 
+import androidx.compose.material.icons.filled.Apps
+import androidx.compose.material.icons.filled.Settings
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -195,7 +197,19 @@ fun CasesListScreen(
     CvScaffold(
         modifier = modifier.fillMaxSize(),
         title = stringResource(R.string.cases_title),
-        actions = { RowHelpButton(stringResource(R.string.cases_title), stringResource(R.string.cases_help)) },
+        // Ways out stay visible at the top: the case list is the first screen, and a row at the
+        // bottom of a long list was the only door to the rest of the app (Siax, 10 Dec 2026).
+        actions = {
+            RowHelpButton(stringResource(R.string.cases_title), stringResource(R.string.cases_help))
+            androidx.compose.material3.IconButton(onClick = onBack) {
+                androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Filled.Apps,
+                    contentDescription = stringResource(R.string.cases_all_sections))
+            }
+            androidx.compose.material3.IconButton(onClick = onOpenSettings) {
+                androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Filled.Settings,
+                    contentDescription = stringResource(R.string.cases_settings))
+            }
+        },
     ) { pad ->
         LazyColumn(
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = pad.calculateTopPadding(), bottom = pad.calculateBottomPadding() + 24.dp),

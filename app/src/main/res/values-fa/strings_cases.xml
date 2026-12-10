@@ -81,4 +81,6 @@
     <string name="hub_result_unresolved">حل‌نشده</string>
     <string name="hub_result_lost">از دست رفت</string>
     <string name="hub_result_no_conversation">گفتگویی نشد</string>
+    <string name="cases_all_sections">همهٔ بخش‌ها</string>
+    <string name="cases_settings">تنظیمات</string>
 </resources>
