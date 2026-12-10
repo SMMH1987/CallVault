@@ -8,6 +8,8 @@
 
 package com.baba.callvault.ui.screens
 
+import androidx.compose.material.icons.filled.Apps
+import androidx.compose.material.icons.filled.Settings
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
