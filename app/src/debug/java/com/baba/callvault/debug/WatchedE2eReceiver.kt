@@ -36,7 +36,9 @@ class WatchedE2eReceiver : BroadcastReceiver() {
         intent.getStringExtra("url")?.takeIf { it.isNotBlank() }?.let { prefs.setAvanegarServerUrl(it) }
         intent.getStringExtra("key")?.takeIf { it.isNotBlank() }?.let { prefs.setAvanegarDeviceKey(it) }
         prefs.setAvanegarUploadEnabled(true)
-        val dir = File(context.filesDir, intent.getStringExtra("dir") ?: "WatchedE2E")
+        // Folder name only (letters, digits, - and _): a value like "../x" must not leave filesDir.
+        val name = intent.getStringExtra("dir")?.takeIf { it.matches(Regex("[A-Za-z0-9_-]{1,40}")) } ?: "WatchedE2E"
+        val dir = File(context.filesDir, name)
         dir.mkdirs()
         WatchedFolders.add(context, Uri.fromFile(dir))
         resultData = "watching ${dir.absolutePath}"
