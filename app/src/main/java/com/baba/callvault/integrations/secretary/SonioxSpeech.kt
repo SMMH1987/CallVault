@@ -212,7 +212,7 @@ internal class SonioxEars(
                 // silence, so an old procMs made "behind" look stuck at ~3 s: everything was dropped, Soniox got
                 // nothing, never answered, and closed with 408 after 20 s (A56 call 10 Dec 10:18 Berlin).
                 val fresh = android.os.SystemClock.elapsedRealtime() - procAt < PROGRESS_FRESH_MS
-                if (ws.queueSize() > STT_RATE.toLong() * MAX_QUEUED_MS / 1000 || (fresh && behindMs() > MAX_BEHIND_MS)) dropped += m
+                if (ws.queueSize() > STT_RATE.toLong() * MAX_QUEUED_MS / 1000 || behindMs() > MAX_BEHIND_MS) dropped += m
                 else {
                     ws.send(law.toByteString(0, m)); sentSec += m
                     sentSamples += m
