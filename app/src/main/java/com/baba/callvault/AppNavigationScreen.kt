@@ -273,7 +273,11 @@ fun AppNavigationScreen(
                 // (open), selection mode's and the open recording's are all composed below this one.
                 // Deliberately inside the Home branch — during onboarding there are no sections, and
                 // a handler registered out there would swallow back on the wizard.
-                BackHandler(enabled = section != HomeSection.Cases) { goToSection(HomeSection.Cases) }
+                // One level at a time: a section opened from the archive (hub) goes back to the hub, and the
+                // hub goes back to the cases list (Siax, 10 Dec 2026: back used to skip the hub).
+                BackHandler(enabled = section != HomeSection.Cases) {
+                    goToSection(if (section == HomeSection.Hub) HomeSection.Cases else HomeSection.Hub)
+                }
 
                 SettingsSidebar(
                     drawerState = drawerState,
