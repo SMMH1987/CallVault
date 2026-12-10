@@ -21,7 +21,6 @@ import com.baba.callvault.data.AppPreferences
 import com.baba.callvault.system.modules.AppModule
 import com.baba.callvault.system.modules.FeatureFlags
 import com.baba.callvault.utils.AppLogger
-import java.time.LocalDateTime
 import java.util.concurrent.Executors
 import java.util.concurrent.ScheduledFuture
 import java.util.concurrent.TimeUnit
@@ -52,7 +51,12 @@ internal object SecretaryAutoAnswer {
     fun config(profileJson: String?): SecretaryConfig? = profileJson?.let {
         runCatching { JSONObject(it) }.getOrNull()?.let { o -> SecretaryConfig.fromFlat { k ->
             // org.json arrays are not Iterable: turn never_answer into a List so the policy reads it.
-            when (val v = o.opt(k)) { null, JSONObject.NULL -> null; is JSONArray -> List(v.length()) { i -> v.opt(i) }; else -> v }
+            when (val v = o.opt(k)) {
+                null, JSONObject.NULL -> null
+                is JSONArray -> List(v.length()) { i -> v.opt(i) }
+                is JSONObject -> v.keys().asSequence().associateWith { v.opt(it) }   // day_hours
+                else -> v
+            }
         } }
     }
 
@@ -118,7 +122,7 @@ internal object SecretaryAutoAnswer {
     }
 
     private fun tick(app: Context, cfg: SecretaryConfig, started: Long) {
-        val now = LocalDateTime.now()
+        val now = cfg.now()                    // the business's clock (hub timezone), not the phone's
         // Read each tick: the number may arrive with the second RINGING broadcast (never_answer and
         // known-contact rules must see it).
         val known = isKnownContact(app, number)
