@@ -394,8 +394,8 @@ internal class SonioxMouth(
                 val g = ++generation
                 AppLogger.i("CV:SecTiming", "tts: fixed sentence from the phone's saved copy")
                 playback.begin()
-                SecretaryTiming.sayStarted(); SecretaryTiming.firstAudio()
-                Thread({ playback.write(saved); playback.drain(); if (g == generation) onDone(null) }, "secretary-tts-cached").start()
+                SecretaryTiming.sayStarted(); SecretaryTiming.firstAudio(); SecretaryTiming.spokenStart(text)
+                Thread({ playback.write(saved); playback.drain(); if (g == generation) { SecretaryTiming.spokenEnd(); onDone(null) } }, "secretary-tts-cached").start()
                 return
             }
         }
@@ -411,12 +411,14 @@ internal class SonioxMouth(
             val saved = if (pcm.size() == 0) VoiceCache.get(keys.voice, playback.sampleRate, text) else null
             if (saved != null) {
                 AppLogger.i("CV:SecTiming", "tts: played the saved recording instead")
-                Thread({ playback.write(saved); playback.drain(); if (gen == generation) onDone(null) }, "secretary-tts-saved").start()
+                SecretaryTiming.spokenStart(text)
+                Thread({ playback.write(saved); playback.drain(); if (gen == generation) { SecretaryTiming.spokenEnd(); onDone(null) } }, "secretary-tts-saved").start()
             } else onDone(err)
         }
         playback.begin()
         SecretaryTiming.sayStarted()
         val firstAudio = AtomicBoolean(false)
+        val sentence = text                          // onMessage's own "text" is the socket message
         val configSent = AtomicBoolean(false)
         fun sendConfig(webSocket: WebSocket) {
             if (!configSent.compareAndSet(false, true)) return
@@ -438,14 +440,14 @@ internal class SonioxMouth(
                     finish("TTS: " + m.optString("error_message")); webSocket.cancel(); return
                 }
                 m.optString("audio").takeIf { it.isNotEmpty() }?.let {
-                    if (firstAudio.compareAndSet(false, true)) SecretaryTiming.firstAudio()
+                    if (firstAudio.compareAndSet(false, true)) { SecretaryTiming.firstAudio(); SecretaryTiming.spokenStart(sentence) }
                     val bytes = Base64.decode(it, Base64.DEFAULT)
                     playback.write(bytes)
-                    if (VoiceCache.worthKeeping(text)) pcm.write(bytes)
+                    if (VoiceCache.worthKeeping(sentence)) pcm.write(bytes)
                 }
                 if (m.optBoolean("audio_end") || m.optBoolean("terminated")) {
                     webSocket.close(1000, null)
-                    Thread({ playback.drain(); if (gen == generation) finish(null) }, "secretary-tts-drain").start()
+                    Thread({ playback.drain(); if (gen == generation) { SecretaryTiming.spokenEnd(); finish(null) } }, "secretary-tts-drain").start()
                 }
             }
 
@@ -481,6 +483,7 @@ internal class SonioxMouth(
 
     override fun stop() {
         generation++
+        SecretaryTiming.spokenEnd()                  // a cut-off sentence ends where the audio stopped
         socket?.cancel()
         socket = null
         playback.stopNow()

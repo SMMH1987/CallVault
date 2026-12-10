@@ -48,8 +48,36 @@ internal object SecretaryTiming {
     @Volatile private var droppedMs = 0L
     @Volatile private var speechConnectMs = -1L
 
+    /**
+     * Every sentence the secretary actually played into the call: start and end (ms from "decided", the
+     * same clock as [stages]) and its exact text. The hub tags the transcript lines in these times as
+     * «منشی همدبیر» and shows this exact text instead of speech-to-text's guess (Siax 10 Dec 2026, option ج).
+     */
+    private var spoken = JSONArray()
+    private var speakingSince = -1L
+    private var speakingText: String? = null
+    @Volatile private var greeted = false
+
+    @Synchronized
+    fun spokenStart(text: String) {
+        spokenEndLocked()
+        if (callStart <= 0) return
+        speakingSince = now() - callStart; speakingText = text
+    }
+
+    @Synchronized
+    fun spokenEnd() = spokenEndLocked()
+
+    private fun spokenEndLocked() {
+        val since = speakingSince; val text = speakingText
+        speakingSince = -1L; speakingText = null
+        if (since < 0 || text == null || spoken.length() >= 60) return
+        spoken.put(JSONObject().put("start_ms", since).put("end_ms", now() - callStart).put("text", text.take(300)))
+    }
+
     @Synchronized
     fun reset() {
+        spoken = JSONArray(); speakingSince = -1L; speakingText = null; greeted = false
         stages = JSONObject(); turns = JSONArray(); errors = JSONArray(); handover = null; playbook = null; features = emptyList()
         behindMax = 0; droppedMs = 0; speechConnectMs = -1
     }
@@ -101,7 +129,7 @@ internal object SecretaryTiming {
 
     @Synchronized
     fun snapshot(): JSONObject = JSONObject()
-        .put("stages_ms", stages).put("turns", turns).put("errors", errors)
+        .put("stages_ms", stages).put("turns", turns).put("errors", errors).put("spoken", spoken)
         .put("handover", handover ?: JSONObject.NULL)
         .put("playbook", playbook ?: JSONObject.NULL)
         .put("features", JSONArray(features))
@@ -126,7 +154,12 @@ internal object SecretaryTiming {
                 if (turns.length() < 60) turns.put(JSONObject().put("endpoint", finalAt - heard).put("hub", hubMs)
                     .put("tts", t - sayStart).put("total", t - heard))
             }
+        } else if (greeted) {
+            // Not an answer to a caller's sentence: a hold, filler, re-prompt or hand-over line. These were
+            // logged as "greeting" before, which looked like 13 extra greetings in A56 call 730 (9 Dec).
+            AppLogger.i(TAG, "extra line: first audio at +${t - callStart} ms (tts=${t - sayStart} ms)")
         } else {
+            greeted = true
             AppLogger.i(TAG, "greeting: first audio at +${t - callStart} ms (tts=${t - sayStart} ms)")
             synchronized(this) { stages.put("greeting_audio", t - callStart); stages.put("greeting_tts", t - sayStart) }
         }
