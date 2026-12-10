@@ -167,6 +167,14 @@ internal object LiveSecretary {
             onError = { msg -> loop.execute { _ui.value = _ui.value.copy(error = msg); e.earsFailed(msg) } })
         ears.unsureBelow = (session.timers["unsure_below_pct"] ?: 0L).coerceIn(0L, 95L) / 100.0
         val brain = object : SecretaryEngine.Brain {
+            override fun turnStream(text: String, onPart: (String) -> Unit): SecretaryEngine.Reply {
+                val t0 = android.os.SystemClock.elapsedRealtime()
+                val unsure = ears.lastUnsure.filter { it in text }
+                return hub.turnStream(session.id, text, unsure, onPart).also {
+                    SecretaryTiming.hub(android.os.SystemClock.elapsedRealtime() - t0)
+                    if (it.action == "transfer") SecretaryTiming.handover("the model asked for a colleague (staff called)")
+                }
+            }
             override fun turn(text: String): SecretaryEngine.Reply {
                 val t0 = android.os.SystemClock.elapsedRealtime()
                 val unsure = ears.lastUnsure.filter { it in text }
@@ -199,7 +207,9 @@ internal object LiveSecretary {
             config = SecretaryEngine.CallBack.fill(
                 SecretaryEngine.Config.fromPlaybook(
                     session.transferText.ifBlank { session.texts["transfer"] ?: "شما را به همکارم وصل می‌کنم." },
-                    session.texts, session.timers),
+                    session.texts, session.timers).copy(
+                    streamReply = session.features["stream_reply"] == true,
+                    bargeInIgnore = session.bargeInIgnore),
                 inHours = inWorkHours(app), ringStaff = inWorkHours(app) || offHoursAlert(app) == "ring",
                 phoneKnown = !callerPhone.isNullOrBlank(), texts = session.texts,
             ),

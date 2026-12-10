@@ -75,8 +75,16 @@ internal object SecretaryTiming {
         spoken.put(JSONObject().put("start_ms", since).put("end_ms", now() - callStart).put("text", text.take(300)))
     }
 
+    /** Event counts for the blind switch test (barge_ins, false_interrupts, resumes) and the longest wait. */
+    private var counts = JSONObject()
+    private var longestSilence = 0L
+
+    @Synchronized
+    fun count(name: String) { counts.put(name, counts.optInt(name) + 1) }
+
     @Synchronized
     fun reset() {
+        counts = JSONObject(); longestSilence = 0
         spoken = JSONArray(); speakingSince = -1L; speakingText = null; greeted = false
         stages = JSONObject(); turns = JSONArray(); errors = JSONArray(); handover = null; playbook = null; features = emptyList()
         behindMax = 0; droppedMs = 0; speechConnectMs = -1
@@ -130,6 +138,7 @@ internal object SecretaryTiming {
     @Synchronized
     fun snapshot(): JSONObject = JSONObject()
         .put("stages_ms", stages).put("turns", turns).put("errors", errors).put("spoken", spoken)
+        .put("counts", counts).put("longest_silence_ms", longestSilence)
         .put("handover", handover ?: JSONObject.NULL)
         .put("playbook", playbook ?: JSONObject.NULL)
         .put("features", JSONArray(features))
@@ -151,8 +160,9 @@ internal object SecretaryTiming {
             turn++
             AppLogger.i(TAG, "turn $turn: endpoint=${finalAt - heard} ms hub=$hubMs ms tts=${t - sayStart} ms total=${t - heard} ms")
             synchronized(this) {
+                if (t - heard > longestSilence) longestSilence = t - heard
                 if (turns.length() < 60) turns.put(JSONObject().put("endpoint", finalAt - heard).put("hub", hubMs)
-                    .put("tts", t - sayStart).put("total", t - heard))
+                    .put("tts", t - sayStart).put("total", t - heard).put("end_to_first_audio_ms", t - heard))
             }
         } else if (greeted) {
             // Not an answer to a caller's sentence: a hold, filler, re-prompt or hand-over line. These were

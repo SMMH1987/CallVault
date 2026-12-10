@@ -66,11 +66,15 @@ class SecretaryEngine(
      * [listenExtraMs]: wait this much longer after the caller's sentence before asking the hub, because the
      * secretary just asked for a number or an address (hub switch 'patient_listen'; PolyAI turn-taking).
      */
-    data class Reply(val say: String, val action: String, val orderComplete: Boolean, val listenExtraMs: Long = 0)
+    data class Reply(val say: String, val action: String, val orderComplete: Boolean, val listenExtraMs: Long = 0,
+                     /** From the stream: [say] is only what was not spoken yet (say_rest). */
+                     val streamed: Boolean = false)
 
     /** The hub side: one call per customer sentence. */
     interface Brain {
         fun turn(text: String): Reply
+        /** Switch 'stream_reply': sentences come to [onPart] as the model writes them; the result's say is the rest. */
+        fun turnStream(text: String, onPart: (String) -> Unit): Reply = turn(text)
         fun takeover()
         /** Nobody answered the staff call: the hub re-opens the session for the message ([say] is what the phone said). */
         fun staffMissed(say: String) {}
@@ -176,6 +180,14 @@ class SecretaryEngine(
         /** Switch 'backchannel' (off by default): a short «اوهوم» once while the caller talks long (Retell backchannel). */
         val backchannel: Boolean = false,
         val backchannelText: String = "",
+        /** Switch 'stream_reply': speak each sentence of the answer as soon as the hub has it. */
+        val streamReply: Boolean = false,
+        /** Switch 'smart_barge_in' (0 = off, [bargeInChars] decides): stop only after this many real words. */
+        val bargeInMinWords: Int = 0,
+        /** Words that never count as a barge-in («آره», «بله»…), from the playbook. */
+        val bargeInIgnore: Set<String> = emptySet(),
+        /** Switch 'smart_barge_in' (0 = off): stopped, then silence this long without a sentence = say the rest again. */
+        val falseInterruptResumeMs: Long = 0,
     ) {
         companion object {
             /**
@@ -200,6 +212,8 @@ class SecretaryEngine(
                     fillerText = t("filler", ""),
                     backchannel = timers["backchannel"] == 1L,
                     backchannelText = t("backchannel", ""),
+                    bargeInMinWords = timers["barge_in_min_words"]?.toInt()?.takeIf { it > 0 } ?: 0,
+                    falseInterruptResumeMs = timers["false_interrupt_resume_ms"]?.takeIf { it > 0 } ?: 0L,
                 )
             }
         }
@@ -225,6 +239,18 @@ class SecretaryEngine(
     /** Filler: when the current question went to the hub, and whether «یه لحظه…» was already said for it. */
     private var askedAt = 0L
     private var askNo = 0
+    // stream_reply: the answer's utterance id once its first sentence came (-1 = waiting), its queue, its end
+    private var streamId = -1
+    private val streamQueue = ArrayDeque<String>()
+    private var streamPlaying = false
+    private var streamFinal = false
+    // smart_barge_in: what was cut off, so a false interruption can say it again
+    private var speakingText = ""
+    private var cutText = ""
+    private var cutPhase = Phase.SPEAKING
+    private var cutAt = 0L
+    private var lastFinalAt = 0L
+    private var resumeToken = 0
     private var fillerSaid = false
     private var fillerPlaying = false
     /** Patient listening: extra wait for the next answer, and a token so only the latest wait releases it. */
@@ -258,9 +284,18 @@ class SecretaryEngine(
         // still talking while we hold for a number or an address: keep holding
         if (state.phase == Phase.LISTENING && pending.isNotEmpty() && t.isNotEmpty()) holdFor(listenExtraMs)
         maybeBackchannel(t)
-        if ((state.phase == Phase.SPEAKING || state.phase == Phase.GREETING) && t.length >= config.bargeInChars) {
+        val barge = if (config.bargeInMinWords > 0) realWords(t) >= config.bargeInMinWords else t.length >= config.bargeInChars
+        if ((state.phase == Phase.SPEAKING || state.phase == Phase.GREETING) && barge) {
+            SecretaryTiming.count("barge_ins")
+            cutText = (listOf(speakingText) + streamQueue).filter { it.isNotBlank() }.joinToString(" ")
+            cutPhase = state.phase; cutAt = clock()
+            streamQueue.clear(); streamPlaying = false
             utterance++
             mouth.stop()
+            if (config.falseInterruptResumeMs > 0 && cutText.isNotBlank()) {
+                val token = ++resumeToken
+                later?.invoke(config.falseInterruptResumeMs) { maybeResume(token) }
+            }
             update(state.copy(phase = Phase.LISTENING, partial = t))
             return
         }
@@ -270,7 +305,7 @@ class SecretaryEngine(
     fun onFinal(text: String) {
         val t = text.trim()
         if (t.isEmpty() || state.phase.finished || state.phase == Phase.IDLE) return
-        lastHeardAt = clock()
+        lastHeardAt = clock(); lastFinalAt = lastHeardAt
         reprompts = 0
         partialSince = NO_TIME; backchannelSaid = false
         update(state.copy(lines = state.lines + Line(Speaker.CUSTOMER, t), partial = ""))
@@ -398,13 +433,47 @@ class SecretaryEngine(
         val no = ++askNo
         if (config.fillerAfterMs > 0) later?.invoke(config.fillerAfterMs) { maybeFiller(no) }
         update(state.copy(phase = Phase.THINKING))
+        streamId = -1; streamQueue.clear(); streamPlaying = false; streamFinal = false
         background {
-            val reply = runCatching { brain.turn(text) }
+            val reply = runCatching {
+                if (config.streamReply) brain.turnStream(text) { part -> post { onSayPart(no, part) } } else brain.turn(text)
+            }
             post { onReply(reply) }
         }
     }
 
+    /** stream_reply: one finished sentence of the answer, spoken at once (queued behind the one playing). */
+    private fun onSayPart(no: Int, part: String) {
+        if (no != askNo || state.phase.finished) return
+        if (streamId < 0) {
+            if (state.phase != Phase.THINKING) return
+            if (fillerPlaying) { fillerPlaying = false; utterance++; mouth.stop() }   // the answer is here: no filler
+            mouth.hold(false)
+            streamId = ++utterance
+            update(state.copy(phase = Phase.SPEAKING))
+        } else if (streamId != utterance) return                // the caller cut in: the rest is not said
+        update(state.copy(lines = state.lines + Line(Speaker.AGENT, part)))
+        streamQueue.addLast(part)
+        pump()
+    }
+
+    private fun pump() {
+        if (streamPlaying || streamQueue.isEmpty()) return
+        val id = streamId
+        val t = streamQueue.removeFirst()
+        streamPlaying = true; speakingText = t
+        mouth.say(t) { error -> post { partDone(id, error) } }
+    }
+
+    private fun partDone(id: Int, error: String?) {
+        if (id != utterance) return
+        streamPlaying = false
+        if (error != null) { spoken(id, error); return }
+        if (streamQueue.isNotEmpty()) pump() else if (streamFinal) spoken(id, null)
+    }
+
     private fun onReply(result: Result<Reply>) {
+        if (streamId >= 0) { onStreamEnd(result); return }
         if (state.phase != Phase.THINKING) return            // taken over or hung up meanwhile
         // the real answer never plays over «یه لحظه…»: the filler stops first
         if (fillerPlaying) { fillerPlaying = false; utterance++; mouth.stop() }
@@ -426,8 +495,38 @@ class SecretaryEngine(
         speak(r.say, Phase.SPEAKING)
     }
 
+    /** The stream's final line, after some sentences were already said. */
+    private fun onStreamEnd(result: Result<Reply>) {
+        if (streamId != utterance || state.phase != Phase.SPEAKING) return   // cut in or ended meanwhile
+        val r = result.getOrNull()
+        if (r == null || r.action !in ACTIONS) {
+            update(state.copy(error = result.exceptionOrNull()?.message ?: "bad answer"))
+            nextAction = "transfer"                          // part said, then the hub failed: a person, never a guess
+        } else {
+            if (messageMode && r.action == "end" && !r.orderComplete) finishAfterSpeaking = "callback"
+            nextAction = if (messageMode && r.action == "transfer") "end".also { finishAfterSpeaking = "callback" } else r.action
+            nextOrderComplete = r.orderComplete
+            listenExtraMs = r.listenExtraMs.coerceIn(0, MAX_LISTEN_EXTRA_MS)
+            if (r.say.isNotBlank()) { update(state.copy(lines = state.lines + Line(Speaker.AGENT, r.say))); streamQueue.addLast(r.say) }
+        }
+        streamFinal = true
+        if (!streamPlaying && streamQueue.isEmpty()) spoken(streamId, null) else pump()
+    }
+
+    /** smart_barge_in: the caller cut in and then said nothing: say the cut-off sentence again. */
+    private fun maybeResume(token: Int) {
+        if (token != resumeToken || state.phase != Phase.LISTENING || pending.isNotEmpty()) return
+        if (lastFinalAt >= cutAt || state.partial.isNotBlank() || cutText.isBlank()) return
+        SecretaryTiming.count("false_interrupts"); SecretaryTiming.count("resumes")
+        speak(cutText, if (cutPhase == Phase.GREETING) Phase.GREETING else Phase.SPEAKING)
+    }
+
+    private fun realWords(t: String): Int =
+        t.split(Regex("[\\s،,.!?؟]+")).count { it.isNotBlank() && it !in config.bargeInIgnore }
+
     private fun speak(text: String, phase: Phase) {
         mouth.hold(false)
+        speakingText = text
         val id = ++utterance
         update(state.copy(phase = phase, lines = state.lines + Line(Speaker.AGENT, text)))
         mouth.say(text) { error -> post { spoken(id, error) } }
