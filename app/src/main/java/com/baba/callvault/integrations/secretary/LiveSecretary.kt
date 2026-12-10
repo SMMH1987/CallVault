@@ -260,8 +260,7 @@ internal object LiveSecretary {
     /** Inside the company's working hours (hub phone_setup); unknown hours count as "inside". */
     private fun inWorkHours(app: Context): Boolean {
         val cfg = SecretaryAutoAnswer.config(AppPreferences(app).getSecretaryProfileCache()) ?: return true
-        val now = java.time.LocalDateTime.now()
-        return cfg.workHours.contains(now.dayOfWeek, now.toLocalTime())
+        return cfg.inWorkHours()
     }
 
     /** Dashboard «اگر بیرون از ساعت کاری مشتری همکار خواست»: panel / buzz (default) / ring. */
