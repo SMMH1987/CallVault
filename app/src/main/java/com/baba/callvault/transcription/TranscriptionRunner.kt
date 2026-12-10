@@ -252,6 +252,10 @@ class TranscriptionRunner(
                 }
                 dao.replaceSegments(displayName, segments.labelled(displayName))
                 mark(displayName, TranscriptState.DONE, modelId, language)
+                // Hamdabir: when the company makes calls' text on the phone (hub setting
+                // transcription.engine), send this text to the hub; it summarises it there.
+                runCatching { com.baba.callvault.integrations.hub.HubStt.onTranscribed(context, displayName) }
+                    .onFailure { AppLogger.w(TAG, "Could not queue the text for the hub: ${it.message}") }
                 // Mirror the finished transcript (+ notes/summary) to a file beside the audio, when the
                 // user has turned on sidecar backups. Guarded inside; NonCancellable so a stopping worker
                 // still writes it.

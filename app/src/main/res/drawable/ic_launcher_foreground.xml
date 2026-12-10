@@ -1,24 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
-<vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="108dp"
-    android:height="108dp"
-    android:viewportWidth="108"
-    android:viewportHeight="108">
-    <!-- Phone handset (call), teal -->
-    <group
-        android:translateX="28"
-        android:translateY="36"
-        android:scaleX="1.85"
-        android:scaleY="1.85">
-        <path
-            android:fillColor="#2DD4BF"
-            android:pathData="M6.62,10.79c1.44,2.83 3.76,5.14 6.59,6.59l2.2,-2.2c0.27,-0.27 0.67,-0.36 1.02,-0.24 1.12,0.37 2.33,0.57 3.57,0.57 0.55,0 1,0.45 1,1V20c0,0.55 -0.45,1 -1,1 -9.39,0 -17,-7.61 -17,-17 0,-0.55 0.45,-1 1,-1h3.5c0.55,0 1,0.45 1,1 0,1.25 0.2,2.45 0.57,3.57 0.11,0.35 0.03,0.74 -0.25,1.02l-2.2,2.2z" />
+<!-- Hamdabir app icon, design «الف» (speech bubble with right-aligned written lines and a recording dot),
+     approved by Siax 6 Dec 2026. Source SVGs: project files hamdabir-brand/android/. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <!-- Scaled 0.78 and centred so the whole bubble sits inside the 66 dp safe circle. -->
+    <group android:scaleX="0.78" android:scaleY="0.78" android:translateX="11.88" android:translateY="9.54">
+        <path android:fillColor="#FFFFFF" android:pathData="M28,30h52a8,8 0,0 1,8 8v26a8,8 0,0 1,-8 8H48l-14,12v-12h-6a8,8 0,0 1,-8 -8V38a8,8 0,0 1,8 -8z"/>
+        <path android:strokeColor="#2F6FED" android:strokeWidth="5" android:strokeLineCap="round" android:pathData="M76,44H48M76,53H40M76,62H54"/>
+        <path android:fillColor="#E11D48" android:pathData="M27,44a5,5 0,1 0,10 0a5,5 0,1 0,-10 0z"/>
     </group>
-    <!-- Recording indicator: navy halo + coral dot, top-right -->
-    <path
-        android:fillColor="#0E1726"
-        android:pathData="M73,33 m-11,0 a11,11 0 1,0 22,0 a11,11 0 1,0 -22,0" />
-    <path
-        android:fillColor="#FB7185"
-        android:pathData="M73,33 m-7,0 a7,7 0 1,0 14,0 a7,7 0 1,0 -14,0" />
 </vector>

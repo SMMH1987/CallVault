@@ -113,7 +113,7 @@ object MicOpReport {
                 else ->
                     appendLine(
                         "MICROPHONE HELD: ${held.size} running mic app-op(s), none belonging to " +
-                            "CallVault (uid $SHELL_UID). Another app is holding the microphone."
+                            "Hamdabir (uid $SHELL_UID). Another app is holding the microphone."
                     )
             }
             held.forEach { appendLine("    $it") }

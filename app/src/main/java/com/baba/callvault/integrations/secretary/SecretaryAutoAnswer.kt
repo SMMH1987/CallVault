@@ -61,30 +61,42 @@ internal object SecretaryAutoAnswer {
     private var ringing = false
     private var offhook = false
     private var weAnswered = false
+    /** The policy said answer; the hub session is being opened before we pick up. */
+    private var preparing = false
     private var number: String? = null
+
+    /** The number to keep when RINGING arrives again: the first broadcast often has none. */
+    internal fun laterNumber(current: String?, incoming: String?): String? =
+        if (current.isNullOrBlank() && !incoming.isNullOrBlank()) incoming else current
 
     @Synchronized
     fun onState(context: Context, state: Int, phoneNumber: String?) {
         when (state) {
             TelephonyManager.CALL_STATE_RINGING -> {
-                if (ringing || offhook) return            // second ring broadcast, or call waiting: leave it alone
+                // Android sends RINGING twice: first without the number, then (with READ_CALL_LOG) with it.
+                // Keep the number from the second one; otherwise leave a ringing or busy line alone.
+                if (ringing || offhook) { if (ringing) number = laterNumber(number, phoneNumber); return }
                 ringing = true; weAnswered = false; number = phoneNumber
                 val app = context.applicationContext
                 val cfg = activeConfig(app) ?: return
                 val started = System.currentTimeMillis()
-                val known = isKnownContact(app, phoneNumber)
-                poll = timer.scheduleWithFixedDelay({ tick(app, cfg, started, known) }, 0, 1, TimeUnit.SECONDS)
+                poll = timer.scheduleWithFixedDelay({ tick(app, cfg, started) }, 0, 1, TimeUnit.SECONDS)
             }
             TelephonyManager.CALL_STATE_OFFHOOK -> {
                 poll?.cancel(false)
                 if (ringing && !offhook) {
                     offhook = true
-                    if (weAnswered) startSecretary(context.applicationContext, number ?: phoneNumber)
+                    if (weAnswered) LiveSecretary.onLineUp()
+                    // A person picked up while the session was still opening: the call is theirs.
+                    else if (preparing) LiveSecretary.onCallEnded()
                 }
+                preparing = false
                 ringing = false
             }
             TelephonyManager.CALL_STATE_IDLE -> {
                 poll?.cancel(false)
+                if (weAnswered || preparing) LiveSecretary.onCallEnded()
+                preparing = false
                 if (ringing || offhook) {
                     val prefs = AppPreferences(context)
                     prefs.setSecretaryUnansweredInARow(nextUnanswered(prefs.getSecretaryUnansweredInARow(), answered = offhook))
@@ -105,8 +117,11 @@ internal object SecretaryAutoAnswer {
         return cfg
     }
 
-    private fun tick(app: Context, cfg: SecretaryConfig, started: Long, known: Boolean) {
+    private fun tick(app: Context, cfg: SecretaryConfig, started: Long) {
         val now = LocalDateTime.now()
+        // Read each tick: the number may arrive with the second RINGING broadcast (never_answer and
+        // known-contact rules must see it).
+        val known = isKnownContact(app, number)
         val ctx = CallContext(
             number = number, ringCount = ringsAfter(System.currentTimeMillis() - started),
             unansweredInARow = AppPreferences(app).getSecretaryUnansweredInARow(),
@@ -115,8 +130,14 @@ internal object SecretaryAutoAnswer {
         val d = SecretaryPolicy.decide(cfg, ctx)
         if (d is Decision.Answer) {
             poll?.cancel(false)
-            AppLogger.i(TAG, "Answering for the secretary: mode=${d.reason.key}, rings=${ctx.ringCount}")
-            answer(app)
+            AppLogger.i(TAG, "Secretary will answer: mode=${d.reason.key}, rings=${ctx.ringCount}; opening the session first")
+            synchronized(this) { preparing = true }
+            SecretaryTiming.stage("decided")
+            // The session (hub + speech keys) opens WHILE it still rings, and we pick up only when it
+            // is ready: no 8 s of silence after answering, and no answer at all if it cannot start.
+            startSecretary(app, number) {
+                synchronized(this) { if (preparing && ringing) answer(app) }
+            }
         }
     }
 
@@ -127,11 +148,11 @@ internal object SecretaryAutoAnswer {
             .onFailure { synchronized(this) { weAnswered = false }; AppLogger.w(TAG, "acceptRingingCall failed: ${it.message}") }
     }
 
-    private fun startSecretary(app: Context, phone: String?) {
+    private fun startSecretary(app: Context, phone: String?, answer: () -> Unit) {
         val prefs = AppPreferences(app)
         // In a carrier call only the in-call routes make sense; the speaker test is for trying voices.
         val route = AudioRoute.fromKey(prefs.getSecretaryAudioRoute()).takeIf { it.inCall } ?: AudioRoute.IN_CALL_DIRECT
-        LiveSecretary.start(app, route, prefs.getSecretaryVoice().ifBlank { null }, phone)
+        LiveSecretary.start(app, route, prefs.getSecretaryVoice().ifBlank { null }, phone, answer)
     }
 
     private fun isKnownContact(app: Context, phone: String?): Boolean {

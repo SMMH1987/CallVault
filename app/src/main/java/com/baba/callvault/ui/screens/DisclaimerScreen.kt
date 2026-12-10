@@ -149,7 +149,9 @@ fun DisclaimerScreen(onContinue: () -> Unit, modifier: Modifier = Modifier) {
                 )
                 SelectionContainer {
                     Text(
-                        text = stringResource(R.string.disclaimer_body),
+                        // Persian readers get the short Persian notice; every other language keeps the full English text.
+                        text = stringResource(if (androidx.compose.ui.platform.LocalConfiguration.current.locales[0].language == "fa")
+                            R.string.disclaimer_body_fa else R.string.disclaimer_body),
                         modifier = Modifier
                             .verticalScroll(scrollState)
                             .padding(horizontal = 18.dp, vertical = 12.dp),

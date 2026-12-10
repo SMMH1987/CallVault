@@ -138,7 +138,7 @@ val onDeviceAi = providers.gradleProperty("onDeviceAi").map { it.toBoolean() }.o
 val isolateTestApp = providers.gradleProperty("isolateTestApp").isPresent
 
 /** Display name of the app (rename here only; icons live in res/mipmap-*). */
-val productName = "CallVault"
+val productName = "Hamdabir"
 
 android {
     namespace = "com.baba.callvault"
@@ -148,7 +148,7 @@ android {
     ndkVersion = "27.2.12479018"
 
     defaultConfig {
-        applicationId = "com.baba.callvault" // never change: phones would not accept the next APK as an update
+        applicationId = "ir.hamdabir.app" // Hamdabir id (Siax, 7 Dec 2026). Never change again after release: phones would not accept the next APK as an update
         // Product display name: the ONLY place to rename the app. The GPL notice in About keeps "CallVault".
         resValue("string", "app_name", productName)
         minSdk = 30
@@ -169,10 +169,14 @@ android {
         // Default provider authority. Only an isolated instrumented build overrides it; every normal
         // build resolves to exactly the string RecorderBinderProvider.AUTHORITY hardcodes, so release
         // output is unchanged.
-        manifestPlaceholders["recorderAuthority"] = "com.baba.callvault.recorder"
+        manifestPlaceholders["recorderAuthority"] = "ir.hamdabir.app.recorder"
 
         buildConfigField("String", "CI_BUILD_NUMBER", "\"${ciBuildNumber.get()}\"")
         buildConfigField("boolean", "ON_DEVICE_AI", onDeviceAi.toString())
+        // On-phone Persian STT (tinyasr + lombalo en-fa.tzf). True only when scripts/build-tinyasr.sh
+        // has staged the engine, so a local build without Rust still builds and simply lacks it.
+        buildConfigField("boolean", "TINYASR",
+            file("src/main/cpp/tinyasr/arm64-v8a/libtinyasr.a").exists().toString())
         // Upstream's donation pill, appeal and settings row. Off in this fork's company build.
         buildConfigField("boolean", "UPSTREAM_SUPPORT_LINKS", "false")
         // Last-resort address of the app config (update, messages, managed settings), used when our
@@ -193,6 +197,7 @@ android {
         externalNativeBuild {
             cmake {
                 arguments += "-DCALLVAULT_ON_DEVICE_AI=${if (onDeviceAi) "ON" else "OFF"}"
+                arguments += "-DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON"
             }
         }
 
@@ -235,6 +240,19 @@ android {
                 keyAlias = System.getenv("KEY_ALIAS") ?: throw GradleException("Key alias not provided for release signing. env variable: KEY_ALIAS")
                 keyPassword = System.getenv("KEY_PASSWORD") ?:throw GradleException("Key password not provided for release signing. env variable: KEY_PASSWORD")
 
+            }
+        }
+        // Fixed debug key on CI. AGP does not reliably pick up ~/.android/debug.keystore on the runners
+        // (5 Dec 2026: two CI builds an hour apart were signed with different keys, so Android refused
+        // to update one over the other and the A56 had to uninstall). The workflows decode the
+        // DEBUG_KEYSTORE_B64 secret to a file and point DEBUG_KEYSTORE_FILE at it; then every debug
+        // build is signed with that one key, explicitly.
+        create("ci-debug") {
+            System.getenv("DEBUG_KEYSTORE_FILE")?.takeIf { file(it).exists() }?.let {
+                storeFile = file(it)
+                storePassword = "android"
+                keyAlias = "androiddebugkey"
+                keyPassword = "android"
             }
         }
         // Local release signing (maintainer machine). Same key/creds as the app's historical debug
@@ -290,13 +308,16 @@ android {
         // everywhere. Plain `installDebug` is likewise unaffected, so the normal
         // reinstall-over-the-top dev loop still works.
         debug {
+            if (System.getenv("DEBUG_KEYSTORE_FILE")?.let { file(it).exists() } == true) {
+                signingConfig = signingConfigs.getByName("ci-debug")
+            }
             if (isolateTestApp) {
                 applicationIdSuffix = ".instrtest"
                 // Two installs cannot share a ContentProvider authority. Only the isolated build
                 // moves; every normal build keeps the authority RecorderBinderProvider.AUTHORITY
                 // expects. The isolated build never uses that provider — the instrumented tests
                 // exercise the whisper.cpp JNI bridge, which needs no provider and no daemon.
-                manifestPlaceholders["recorderAuthority"] = "com.baba.callvault.instrtest.recorder"
+                manifestPlaceholders["recorderAuthority"] = "ir.hamdabir.app.instrtest.recorder"
             }
         }
     }
@@ -331,6 +352,9 @@ android {
     }
     androidResources {
         generateLocaleConfig = true
+        // The tinyasr model is read with a plain file read after one copy out of the APK; stored
+        // uncompressed it copies at disk speed instead of being inflated (35 MB).
+        noCompress += listOf("tzf", "onnx")
     }
     testOptions {
         unitTests {
@@ -460,6 +484,10 @@ dependencies {
 
     // OkHttp: WebSocket client for the live secretary (Soniox real-time speech-to-text and text-to-speech).
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
+    // In-app QR scan for hub pairing. Google's code scanner runs in Play services, so the app needs
+    // NO camera permission; the scan UI is downloaded once by Play services (see the manifest).
+    implementation("com.google.android.gms:play-services-code-scanner:16.1.0")
+    implementation("com.google.android.gms:play-services-base:18.5.0") // ModuleInstall: fetch the scanner early
 
     // WorkManager: reliable background task execution for post-call Drive copy.
     implementation("androidx.work:work-runtime-ktx:2.10.0")
@@ -479,7 +507,8 @@ dependencies {
     // Conscrypt (org.conscrypt.OpenSSLProvider) for TLSv1.3 + exportKeyingMaterial. Without it,
     // pairing falls back to the platform Conscrypt and fails on Android 14+/OEM builds with
     // NoSuchMethodException: com.android.org.conscrypt.Conscrypt.exportKeyingMaterial.
-    implementation("org.conscrypt:conscrypt-android:2.5.2")
+    // 2.5.3: its libconscrypt_jni.so is 16 KB page aligned (2.5.2 failed Android 16's check).
+    implementation("org.conscrypt:conscrypt-android:2.5.3")
 
     // Test harness
     testImplementation("junit:junit:4.13.2")

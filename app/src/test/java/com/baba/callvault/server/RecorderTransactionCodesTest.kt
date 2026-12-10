@@ -57,6 +57,11 @@ class RecorderTransactionCodesTest {
         assertEquals(first + 23, IRecorderService.Stub.TRANSACTION_captureDiagnostics)
         assertEquals(first + 24, IRecorderService.Stub.TRANSACTION_hostApkPath)
         assertEquals(first + 25, IRecorderService.Stub.TRANSACTION_voipCallAnswered)
+        // Appended for the live secretary's in-call audio (7 Dec 2026).
+        assertEquals(first + 26, IRecorderService.Stub.TRANSACTION_openSecretaryCapture)
+        assertEquals(first + 27, IRecorderService.Stub.TRANSACTION_openSecretaryPlayback)
+        assertEquals(first + 28, IRecorderService.Stub.TRANSACTION_flushSecretaryPlayback)
+        assertEquals(first + 29, IRecorderService.Stub.TRANSACTION_closeSecretaryAudio)
     }
 
     @Test

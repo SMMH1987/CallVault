@@ -21,6 +21,12 @@ enum class HomeSection(val key: String) {
     /** The cards. Where a fresh install lands, and where back from a section returns to. */
     Hub("hub"),
 
+    /**
+     * «پرونده‌ها»: one row per customer, every call with them inside (approved by Siax, 8 Dec 2026).
+     * The main list now; the three below stay as the archive behind it.
+     */
+    Cases("cases"),
+
     /** The recordings list — everything Home shows today. */
     Recordings("recordings"),
 
@@ -54,7 +60,10 @@ enum class HomeSection(val key: String) {
          */
         fun opening(resolvedScreen: AppScreen, storedKey: String?): HomeSection? {
             if (resolvedScreen != AppScreen.Home) return null
-            return entries.firstOrNull { it.key == storedKey } ?: Hub
+            // Siax, 9 Dec 2026: the app opens on the cases list. A stored list section (recordings,
+            // transcripts, summaries) is still reopened; the hub is one tap away from the cases list.
+            val stored = entries.firstOrNull { it.key == storedKey }
+            return if (stored == null || stored == Hub) Cases else stored
         }
 
         /**

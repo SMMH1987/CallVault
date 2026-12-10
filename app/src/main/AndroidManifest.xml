@@ -20,8 +20,12 @@
     <uses-permission android:name="android.permission.WRITE_SECURE_SETTINGS"
         tools:ignore="ProtectedPermissions" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Live secretary: its panel over the call screen (granted by the shell host, no user trip to Settings). -->
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
     <!-- In-app updater: query GitHub Releases + download the update APK. -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Internet check for the live secretary: Wi-Fi or mobile data, VPN on or off (NetCheck). Normal permission, no prompt. -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <!-- Live secretary: microphone for the speaker test and the speakerphone fallback; speaker routing. -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
@@ -93,6 +97,11 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.CallVault">
         <!-- MainActivity must be run when Android want to show the application UI (with the app launcher) -->
+        <!-- Play services downloads the QR scanner UI when the app is installed, not at the first tap. -->
+        <meta-data
+            android:name="com.google.mlkit.vision.DEPENDENCIES"
+            android:value="barcode_ui" />
+
         <activity
             android:name=".MainActivity"
             android:exported="true"
@@ -255,9 +264,24 @@
             </intent-filter>
         </receiver>
 
+        <!-- On-phone STT measurement, started only from the laptop over ADB (shell holds DUMP). -->
+        <receiver
+            android:name=".transcription.TinyAsrBenchReceiver"
+            android:exported="true"
+            android:permission="android.permission.DUMP">
+            <intent-filter>
+                <action android:name="ir.hamdabir.TINYASR_BENCH" />
+            </intent-filter>
+        </receiver>
+
         <!-- SIM gateway: the radio's sent/delivered results for our own messages. Internal only. -->
         <receiver
             android:name=".integrations.sms.SmsResultReceiver"
+            android:exported="false" />
+
+        <!-- Live secretary: the in-call notification's buttons (take over, loudspeaker). -->
+        <receiver
+            android:name=".integrations.secretary.SecretaryCallControls"
             android:exported="false" />
 
         <!-- SIM gateway: incoming SMS. Only the system (BROADCAST_SMS) may send it. -->

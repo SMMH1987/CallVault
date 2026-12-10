@@ -2,7 +2,7 @@
 # Emulator smoke test for the Hamdabir/CallVault fork. Run by .github/workflows/emulator-smoke.yml
 # inside android-emulator-runner, with one emulator attached. Writes everything to emulator-report/.
 set -u
-PKG=com.baba.callvault
+PKG=ir.hamdabir.app
 OUT=emulator-report
 mkdir -p "$OUT"
 APK=$(ls app/build/outputs/apk/full/debug/*.apk | head -1)

@@ -1,25 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<vector xmlns:android="http://schemas.android.com/apk/res/android"
-    xmlns:aapt="http://schemas.android.com/aapt"
-    android:width="108dp"
-    android:height="108dp"
-    android:viewportWidth="108"
-    android:viewportHeight="108">
-    <!-- Deep navy field -->
-    <path
-        android:pathData="M0,0h108v108h0z"
-        android:fillColor="#0E1726" />
-    <!-- Soft teal glow behind the mark for depth -->
-    <path android:pathData="M0,0h108v108h0z">
-        <aapt:attr name="android:fillColor">
-            <gradient
-                android:type="radial"
-                android:centerX="54"
-                android:centerY="48"
-                android:gradientRadius="62">
-                <item android:offset="0.0" android:color="#382DD4BF" />
-                <item android:offset="1.0" android:color="#000E1726" />
-            </gradient>
-        </aapt:attr>
-    </path>
+<!-- Hamdabir app icon, design «الف» (speech bubble with right-aligned written lines and a recording dot),
+     approved by Siax 6 Dec 2026. Source SVGs: project files hamdabir-brand/android/. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <path android:fillColor="#2F6FED" android:pathData="M0,0h108v108h-108z"/>
 </vector>

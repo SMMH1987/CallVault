@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="avanegar_section_title">سرور آوانگار</string>
-    <string name="avanegar_upload_label">ارسال ضبط‌ها به آوانگار</string>
+    <string name="avanegar_section_title">اتصال به همدبیر</string>
+    <string name="avanegar_upload_label">ارسال ضبط‌ها به همدبیر</string>
     <string name="avanegar_upload_description">هر تماس بعد از پایان، همراه فایل جزئیاتش برای تبدیل به متن و خلاصه به سرور فرستاده می‌شود. اگر الان ارسال نشود، روی گوشی منتظر می‌ماند.</string>
     <string name="avanegar_needs_setup">اول نشانی سرور و کلید این گوشی را وارد کنید.</string>
     <string name="avanegar_server_url_label">نشانی سرور</string>

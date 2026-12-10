@@ -5,4 +5,19 @@
     <string name="pair_body_replace">این گوشی الان به یک هاب وصل است و به %1$s جابه‌جا می‌شود. فقط اگر این QR را از پیشخوان هاب خودتان گرفته‌اید ادامه دهید.</string>
     <string name="pair_confirm">اتصال</string>
     <string name="pair_invalid">این پیوند کد اتصال معتبر نیست. در پیشخوان هاب یک گوشی تازه بسازید و QR آن را دوباره اسکن کنید.</string>
+    <string name="hub_connect_title">اتصال به همدبیر</string>
+    <string name="hub_connect_body">پیشخوان همدبیر را روی رایانه باز کنید، به «سازمان ← گوشی‌ها ← گوشی تازه» بروید و QR آن را اسکن کنید. چیزی تایپ نمی‌کنید.</string>
+    <string name="hub_connect_scan">اسکن QR پیشخوان</string>
+    <string name="hub_connect_scan_settings_hint">نشانی و کلید پایین را با یک اسکن پر می‌کند</string>
+    <string name="hub_connect_paste">جای‌گذاری پیوند اتصال</string>
+    <string name="hub_connect_paste_hint">برای گوشی‌ای که نمی‌تواند اسکن کند: پیوند hamdabir://pair… را که مدیرتان فرستاده این‌جا بگذارید.</string>
+    <string name="hub_scan_unavailable">اسکنر هنوز روی این گوشی آماده نیست. یک دقیقهٔ دیگر دوباره بزنید، یا «جای‌گذاری پیوند اتصال» را بزنید.</string>
+    <string name="hub_connected_title">وصل به %1$s</string>
+    <string name="hub_permissions_body">هنوز %1$d مجوز برای ضبط، منشی هوشمند و پیامک پیگیری لازم است.</string>
+    <string name="hub_permissions_grant">اجازه به همه</string>
+    <string name="hub_ready">وصل به %1$s · همهٔ مجوزها داده شده</string>
+    <string name="wizard_hamdabir_title">اتصال به همدبیر</string>
+    <string name="wizard_hamdabir_subtitle">با یک اسکن، این گوشی به شرکت شما وصل می‌شود و همهٔ مجوزها یک‌جا خواسته می‌شود. بعداً از صفحهٔ اصلی هم می‌شود.</string>
+    <string name="wizard_finish_recommended">بقیه را با تنظیمات پیشنهادی تمام کن</string>
+    <string name="pair_claim_failed">اتصال انجام نشد: %1$s</string>
 </resources>

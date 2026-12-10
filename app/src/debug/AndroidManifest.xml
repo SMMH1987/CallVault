@@ -9,7 +9,7 @@
 
     It is inert until granted, and granting is a deliberate adb command:
 
-        adb shell appops set com.baba.callvault.instrtest MANAGE_EXTERNAL_STORAGE allow
+        adb shell appops set ir.hamdabir.app.instrtest MANAGE_EXTERNAL_STORAGE allow
 
     The real app has never asked for this and must not: it reaches recordings through the folders
     the user picked, which is the whole point of using the Storage Access Framework.
@@ -21,14 +21,37 @@
         android:name="android.permission.MANAGE_EXTERNAL_STORAGE"
         tools:ignore="ScopedStorage" />
 
-    <application>
+    <!-- Test receivers below require android.permission.DUMP: only adb shell (the test runner) holds it,
+         so no other app on a phone with a debug build can repoint the hub URL or key. -->
+    <application android:networkSecurityConfig="@xml/network_security_config">
         <!-- Emulator end-to-end test of the live secretary (text instead of speech). Debug only. -->
         <receiver
             android:name="com.baba.callvault.debug.SecretaryE2eReceiver"
             android:exported="true"
+            android:permission="android.permission.DUMP"
             tools:ignore="ExportedReceiver">
             <intent-filter>
                 <action android:name="com.baba.callvault.debug.SECRETARY_E2E" />
+            </intent-filter>
+        </receiver>
+        <!-- Two-emulator SMS test: point at a test hub and turn the SIM gateway on. Debug only. -->
+        <receiver
+            android:name="com.baba.callvault.debug.SmsE2eReceiver"
+            android:exported="true"
+            android:permission="android.permission.DUMP"
+            tools:ignore="ExportedReceiver">
+            <intent-filter>
+                <action android:name="com.baba.callvault.debug.SMS_E2E" />
+            </intent-filter>
+        </receiver>
+        <!-- Watched-folder import test: point at a test hub and watch a plain folder. Debug only. -->
+        <receiver
+            android:name="com.baba.callvault.debug.WatchedE2eReceiver"
+            android:exported="true"
+            android:permission="android.permission.DUMP"
+            tools:ignore="ExportedReceiver">
+            <intent-filter>
+                <action android:name="com.baba.callvault.debug.WATCHED_E2E" />
             </intent-filter>
         </receiver>
     </application>

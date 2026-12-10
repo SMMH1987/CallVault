@@ -1,19 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
-<vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="108dp"
-    android:height="108dp"
-    android:viewportWidth="108"
-    android:viewportHeight="108">
-    <group
-        android:translateX="28"
-        android:translateY="36"
-        android:scaleX="1.85"
-        android:scaleY="1.85">
-        <path
-            android:fillColor="#000000"
-            android:pathData="M6.62,10.79c1.44,2.83 3.76,5.14 6.59,6.59l2.2,-2.2c0.27,-0.27 0.67,-0.36 1.02,-0.24 1.12,0.37 2.33,0.57 3.57,0.57 0.55,0 1,0.45 1,1V20c0,0.55 -0.45,1 -1,1 -9.39,0 -17,-7.61 -17,-17 0,-0.55 0.45,-1 1,-1h3.5c0.55,0 1,0.45 1,1 0,1.25 0.2,2.45 0.57,3.57 0.11,0.35 0.03,0.74 -0.25,1.02l-2.2,2.2z" />
+<!-- Hamdabir app icon, design «الف» (speech bubble with right-aligned written lines and a recording dot),
+     approved by Siax 6 Dec 2026. Source SVGs: project files hamdabir-brand/android/. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <!-- One colour: the lines and the dot are even-odd holes, so themed icons (Android 13+) keep the detail. -->
+    <group android:scaleX="0.78" android:scaleY="0.78" android:translateX="11.88" android:translateY="9.54">
+        <path android:fillColor="#000000" android:fillType="evenOdd" android:pathData="M28,30h52a8,8 0,0 1,8 8v26a8,8 0,0 1,-8 8H48l-14,12v-12h-6a8,8 0,0 1,-8 -8V38a8,8 0,0 1,8 -8zM50.5,41.5H73.5A2.5,2.5 0,0 1,73.5 46.5H50.5A2.5,2.5 0,0 1,50.5 41.5ZM42.5,50.5H73.5A2.5,2.5 0,0 1,73.5 55.5H42.5A2.5,2.5 0,0 1,42.5 50.5ZM56.5,59.5H73.5A2.5,2.5 0,0 1,73.5 64.5H56.5A2.5,2.5 0,0 1,56.5 59.5ZM27,44a5,5 0,1 0,10 0a5,5 0,1 0,-10 0Z"/>
     </group>
-    <path
-        android:fillColor="#000000"
-        android:pathData="M73,33 m-7,0 a7,7 0 1,0 14,0 a7,7 0 1,0 -14,0" />
 </vector>

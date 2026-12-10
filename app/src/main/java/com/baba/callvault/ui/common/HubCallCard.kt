@@ -82,11 +82,24 @@ fun HubCallCard(recordingName: String) {
     }
 }
 
+/** The hub's summary result is an English code (hub summarize.py enum); show it in the user's language. */
+@Composable
+private fun resultLabel(code: String): String = when (code) {
+    "sale" -> stringResource(R.string.hub_result_sale)
+    "promising" -> stringResource(R.string.hub_result_promising)
+    "needs_follow_up" -> stringResource(R.string.hub_result_needs_follow_up)
+    "resolved" -> stringResource(R.string.hub_result_resolved)
+    "unresolved" -> stringResource(R.string.hub_result_unresolved)
+    "lost" -> stringResource(R.string.hub_result_lost)
+    "no_conversation" -> stringResource(R.string.hub_result_no_conversation)
+    else -> code
+}
+
 @Composable
 private fun ReadyHubSummary(s: JSONObject, history: Int) {
     fun str(key: String) = s.optString(key).takeIf { it.isNotBlank() && it != "null" }
     Text(str("overview") ?: str("text").orEmpty(), modifier = Modifier.padding(top = 8.dp))
-    str("result")?.let { Text(stringResource(R.string.hub_card_result, it), modifier = Modifier.padding(top = 4.dp)) }
+    str("result")?.let { Text(stringResource(R.string.hub_card_result, resultLabel(it)), modifier = Modifier.padding(top = 4.dp)) }
     str("next_step")?.let { Text(stringResource(R.string.hub_card_next, it), modifier = Modifier.padding(top = 4.dp)) }
     val objections = s.optJSONArray("objections")
     if (objections != null && objections.length() > 0) {

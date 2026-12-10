@@ -304,4 +304,27 @@ interface IRecorderService {
      * codes it knows (see RecorderTransactionCodesTest).
      */
     int voipCallAnswered(String packageName);
+
+    /**
+     * The live secretary's ears inside a carrier call: opens VOICE_DOWNLINK (the far party) in this
+     * shell-uid host, which holds CAPTURE_AUDIO_OUTPUT, and returns the read end of a pipe carrying
+     * 16-bit mono PCM at [sampleRate]. Null when the phone refuses. Close with closeSecretaryAudio().
+     *
+     * Appended last: transaction codes are positional (see RecorderTransactionCodesTest). An older
+     * host lacks these four, and the app falls back to its own (usually refused) path.
+     */
+    ParcelFileDescriptor openSecretaryCapture(int sampleRate);
+
+    /**
+     * The live secretary's mouth: a voice-communication track routed to the TYPE_TELEPHONY output
+     * (the call's uplink, needs MODIFY_PHONE_STATE, which shell holds). Returns the write end of a
+     * pipe; the host plays whatever 16-bit mono PCM at [sampleRate] arrives on it. Null when refused.
+     */
+    ParcelFileDescriptor openSecretaryPlayback(int sampleRate);
+
+    /** Barge-in: drops what the secretary's track still has queued. */
+    void flushSecretaryPlayback();
+
+    /** Releases the secretary's record and track. Idempotent. */
+    void closeSecretaryAudio();
 }

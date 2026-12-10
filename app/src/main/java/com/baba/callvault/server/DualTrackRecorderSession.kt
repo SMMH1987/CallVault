@@ -98,7 +98,8 @@ internal class DualTrackRecorderSession(
         farAuditId = CaptureAudit.opened("dual-track far capture (VOICE_DOWNLINK)")
 
         val mime = encoderMimeFor(codec)
-        val requested = maxOf(bitRate, MIN_STEREO_BIT_RATE)
+        // The app already applied the company's floor (phone_setup.dual_min_bitrate); this is only the safety net.
+        val requested = maxOf(bitRate, ABSOLUTE_MIN_STEREO_BIT_RATE)
         val effectiveBitRate = EncoderLimits.resolveBitRate(mime, requested, SAMPLE_RATE, ENCODE_CHANNELS)
         val format = MediaFormat.createAudioFormat(mime, SAMPLE_RATE, ENCODE_CHANNELS).apply {
             setInteger(MediaFormat.KEY_BIT_RATE, effectiveBitRate)
@@ -197,8 +198,15 @@ internal class DualTrackRecorderSession(
                 if (!pairer.due(slotNanos, System.nanoTime())) { Thread.sleep(SLOT_POLL_MS); continue }
                 val nearChunk = takeForSlot(qNear, slotNanos, pairer, ledger.near)
                 val farChunk = takeForSlot(qFar, slotNanos, pairer, ledger.far)
+                val thisSlot = slotNanos
                 slotNanos += CHUNK_NANOS
-                val n = nearChunk?.bytes ?: silence
+                // The live secretary's voice belongs on OUR side: the muted microphone (uplink) does
+                // not carry it, so it is mixed in here (see SecretaryVoiceTap). A copy, so the
+                // shared silence buffer is never written.
+                val n = (nearChunk?.bytes ?: silence).let { near ->
+                    val mixed = near.copyOf()
+                    if (SecretaryVoiceTap.mixInto(mixed, CHUNK_FRAMES, thisSlot) > 0) mixed else near
+                }
                 val f = farChunk?.bytes ?: silence
                 ledger.paired(nearChunk?.contentNanos, farChunk?.contentNanos)
 
@@ -402,7 +410,10 @@ internal class DualTrackRecorderSession(
          * would get ~12 kbps, which is what made the far party sound starved before the mono downmix
          * (CHANGELOG 1.4.4); 64 kbps leaves 32 kbps a side, plenty for speech recognition.
          */
+        /** Default floor for a two-channel file; a company can lower it to [ABSOLUTE_MIN_STEREO_BIT_RATE]. */
         const val MIN_STEREO_BIT_RATE = 64_000
+        /** Below this (16 kbps a side) Opus speech degrades badly; never encode a two-channel file lower. */
+        const val ABSOLUTE_MIN_STEREO_BIT_RATE = 32_000
 
         private fun encoderMimeFor(codec: ScrcpyAudioCodec): String = when (codec) {
             ScrcpyAudioCodec.OPUS -> MediaFormat.MIMETYPE_AUDIO_OPUS

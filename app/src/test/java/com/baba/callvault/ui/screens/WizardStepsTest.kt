@@ -118,12 +118,23 @@ class WizardStepsTest {
     }
 
     @Test
-    fun `starts on storage and ends on updates whatever is excluded`() {
+    fun `offers finishing early only after storage and before the last step`() {
+        val steps = wizardSteps(usesDrive = false, usesEmbeddedAdb = true)
+        val storage = steps.indexOf(WizardStep.STORAGE)
+        assertFalse("Hamdabir and storage come before any shortcut", canFinishEarly(steps, 0))
+        assertFalse(canFinishEarly(steps, storage))
+        assertTrue(canFinishEarly(steps, storage + 1))
+        assertFalse("The last step already says Finish", canFinishEarly(steps, steps.lastIndex))
+    }
+
+    @Test
+    fun `starts on hamdabir then storage and ends on updates whatever is excluded`() {
         // "Step N of M" is derived from this list, so order matters as much as membership.
         for (usesDrive in listOf(false, true)) {
             for (usesEmbeddedAdb in listOf(false, true)) {
                 val steps = wizardSteps(usesDrive, usesEmbeddedAdb)
-                assertEquals(WizardStep.STORAGE, steps.first())
+                assertEquals(WizardStep.HAMDABIR, steps[0])
+                assertEquals(WizardStep.STORAGE, steps[1])
                 assertEquals(WizardStep.UPDATES, steps.last())
                 assertEquals("No step is ever listed twice", steps.size, steps.toSet().size)
             }

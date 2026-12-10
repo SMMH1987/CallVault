@@ -187,6 +187,13 @@ object TranscriptionScheduler {
     fun transcribeAfterCallIfEnabled(context: Context, displayName: String) {
         val prefs = AppPreferences(context)
         val mode = prefs.getTranscriptionMode()
+        // Hamdabir: when the hub says this phone makes the text (engine device / device_first), the
+        // light tinyasr engine does it right after the call, whatever the whisper settings say.
+        if (TinyAsrWorker.handles(context)) {
+            AppLogger.i(TAG, "Queueing $displayName for on-phone text (tinyasr)")
+            TinyAsrWorker.enqueue(context, displayName)
+            return
+        }
         if (!BuildConfig.ON_DEVICE_AI) return
         if (!mode.transcribesOnCallEnd) {
             // The silent branch of the pair. Queueing already says why it happened; not queueing said

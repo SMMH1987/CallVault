@@ -75,6 +75,7 @@ object VoipTelephonyGate {
      * question should lose the guard, not lose app-call recording altogether. Needs
      * `READ_PHONE_STATE`, which the app already holds for call detection.
      */
+    @android.annotation.SuppressLint("MissingPermission") // SecurityException is caught by runCatching (fails open)
     fun managedCallInProgress(context: Context): Boolean = runCatching {
         context.getSystemService(TelecomManager::class.java)?.isInManagedCall ?: false
     }.onFailure {

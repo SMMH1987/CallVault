@@ -424,6 +424,10 @@ class AppPreferences(context: Context) {
         AVANEGAR_SIM_NUMBERS("avanegar_sim_numbers"),
         AVANEGAR_WIFI_ONLY("avanegar_wifi_only"),
         AVANEGAR_CONFIG_URL("avanegar_config_url"),
+        HUB_DEVICE_ROLE("hub_device_role"),
+        HUB_USER_NAME("hub_user_name"),
+        HUB_USER_ROLE("hub_user_role"),
+        LANGUAGE_DEFAULT_APPLIED("language_default_applied_v2"),  // v2: v1 was set although the locale never stuck (A56, 7 Dec)
 
         // --- Voice agent settings server (this fork) ---
         AGENT_SERVER_URL("agent_server_url"),
@@ -434,6 +438,8 @@ class AppPreferences(context: Context) {
         SMS_GATEWAY_ENABLED("sms_gateway_enabled"),
         SECRETARY_AUDIO_ROUTE("secretary_audio_route"),
         SECRETARY_VOICE("secretary_voice"),
+        SECRETARY_LISTEN_SPEAKER("secretary_listen_speaker"),
+        SECRETARY_LISTEN_HUB_LAST("secretary_listen_hub_last"),
         SECRETARY_PROFILE_CACHE("secretary_profile_cache"),
         SECRETARY_UNANSWERED_IN_A_ROW("secretary_unanswered_in_a_row"),
         
@@ -441,6 +447,7 @@ class AppPreferences(context: Context) {
         AUDIO_SOURCE("audio_source"),
         AUDIO_CODEC("audio_codec"),
         AUDIO_BITRATE("audio_bitrate"),
+        DUAL_MIN_BITRATE("dual_min_bitrate"),
         
         // --- File Naming ---
         FILE_NAME_TEMPLATE("file_name_template"),
@@ -1459,6 +1466,21 @@ class AppPreferences(context: Context) {
     fun getAvanegarDeviceName() = getString(Key.AVANEGAR_DEVICE_NAME, null) ?: android.os.Build.MODEL
     fun setAvanegarDeviceName(name: String) = setString(Key.AVANEGAR_DEVICE_NAME, name.trim())
 
+    // Who holds this phone and what it is for, as the company dashboard says (GET /v1/device/setup).
+    // Shown on the «این گوشی» tab; the dashboard is where they are changed (one source of truth).
+    /** "staff" or "test_customer" (a test phone that plays the customer). */
+    fun getHubDeviceRole(): String = getString(Key.HUB_DEVICE_ROLE, null) ?: "staff"
+    fun setHubDeviceRole(role: String) = setString(Key.HUB_DEVICE_ROLE, role)
+    fun getHubUserName(): String? = getString(Key.HUB_USER_NAME, null)
+    fun setHubUserName(name: String?) = setString(Key.HUB_USER_NAME, name)
+    fun getHubUserRole(): String? = getString(Key.HUB_USER_ROLE, null)
+    fun setHubUserRole(role: String?) = setString(Key.HUB_USER_ROLE, role)
+
+    /** True once the app has set its first-run language (Persian). After that, the user's own choice
+     * — including "follow the system" — is never overridden again. */
+    fun isLanguageDefaultApplied(): Boolean = getBoolean(Key.LANGUAGE_DEFAULT_APPLIED, false)
+    fun setLanguageDefaultApplied() = setBoolean(Key.LANGUAGE_DEFAULT_APPLIED, true)
+
     /** The company SIM number(s) in this phone, comma-separated, as the user typed them. */
     fun getAvanegarSimNumbers() = getString(Key.AVANEGAR_SIM_NUMBERS, "").orEmpty()
     fun setAvanegarSimNumbers(numbers: String) = setString(Key.AVANEGAR_SIM_NUMBERS, numbers.trim())
@@ -1495,6 +1517,12 @@ class AppPreferences(context: Context) {
     /** Live secretary: where it hears and speaks (AudioRoute key) and this phone's voice choice (empty = hub default). */
     fun getSecretaryAudioRoute() = getString(Key.SECRETARY_AUDIO_ROUTE, "speaker_test").orEmpty()
     fun setSecretaryAudioRoute(key: String) = setString(Key.SECRETARY_AUDIO_ROUTE, key)
+    /** In a carrier call, start with the loudspeaker playing the caller and the secretary (hub: listen_on_speaker). */
+    fun isSecretaryListenOnSpeaker() = getBoolean(Key.SECRETARY_LISTEN_SPEAKER, false)
+    fun setSecretaryListenOnSpeaker(on: Boolean) = setBoolean(Key.SECRETARY_LISTEN_SPEAKER, on)
+    /** The hub's listen_on_speaker as last applied ("" = never), so only a change on the dashboard overrides the phone. */
+    fun getSecretaryListenHubLast() = getString(Key.SECRETARY_LISTEN_HUB_LAST, "").orEmpty()
+    fun setSecretaryListenHubLast(v: String) = setString(Key.SECRETARY_LISTEN_HUB_LAST, v)
     fun getSecretaryVoice() = getString(Key.SECRETARY_VOICE, "").orEmpty()
     fun setSecretaryVoice(voice: String) = setString(Key.SECRETARY_VOICE, voice)
 
@@ -1508,6 +1536,11 @@ class AppPreferences(context: Context) {
 
     /** Gets the configured audio bitrate. */
     fun getAudioBitRate() = getInt(Key.AUDIO_BITRATE, DefaultsValue.AUDIO_BITRATE)
+
+    /** Lowest total bit rate of a two-channel recording; set by the company (hub phone_setup). */
+    fun getDualMinBitRate() = getInt(Key.DUAL_MIN_BITRATE, com.baba.callvault.server.DualTrackRecorderSession.MIN_STEREO_BIT_RATE)
+
+    fun setDualMinBitRate(bitRate: Int) = setInt(Key.DUAL_MIN_BITRATE, bitRate)
 
     /** Sets the configured audio bitrate. */
     fun setAudioBitRate(bitRate: Int) = setInt(Key.AUDIO_BITRATE, bitRate)

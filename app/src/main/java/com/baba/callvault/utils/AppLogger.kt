@@ -174,6 +174,8 @@ object AppLogger {
         // Always on, unlike the file above: the setup that fails on a stranger's phone happens before
         // anyone has been told to switch logging on. See [SetupJournal].
         SetupJournal.init(context)
+        // Always on as well: the secretary's own lines, so a bad call can be read hours later.
+        SecretaryJournal.init(context)
         // Read (and on a fresh install, generate) the pseudonym salt here rather than on whichever
         // thread happens to log first, so the hot path only ever sees the cached value.
         pseudonymSalt()
@@ -230,6 +232,7 @@ object AppLogger {
         // "Gone" has to mean gone for the always-on journal as well, not only for the file the user
         // switched on themselves.
         SetupJournal.clear()
+        SecretaryJournal.clear()
         scope.launch {
             fileMutex.withLock {
                 logWriter?.close()
@@ -365,6 +368,13 @@ object AppLogger {
                 // that failed during setup, the case the rest of the report cannot cover.
                 SetupJournal.readForReport()?.let { journal ->
                     writer.println("--- Setup journal (always on; the first run, kept as it happened) ---")
+                    writer.println(journal.trimEnd())
+                    writer.println("===========================================")
+                    writer.println()
+                }
+
+                SecretaryJournal.readForReport()?.let { journal ->
+                    writer.println("--- Secretary journal (always on; last 2 days shown, 30 days kept on the phone) ---")
                     writer.println(journal.trimEnd())
                     writer.println("===========================================")
                     writer.println()
@@ -605,6 +615,7 @@ object AppLogger {
         // below — which is the whole point of it. It takes only the tags SetupJournalPolicy names,
         // and the message reaching here is already redacted.
         SetupJournal.record(tag, "$time [$level] $tag: $message")
+        SecretaryJournal.record(tag, "$time [$level] $tag: $message")
 
         if (!toFile && !ringEnabled) return
 

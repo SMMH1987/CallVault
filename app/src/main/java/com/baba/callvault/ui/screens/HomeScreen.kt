@@ -131,6 +131,9 @@ import com.baba.callvault.ui.common.OfflineDialogMode
 import com.baba.callvault.ui.common.OfflineRecordingDialog
 import com.baba.callvault.data.ChannelMap
 import com.baba.callvault.data.SpeakerNames
+import com.baba.callvault.data.cases.Cases
+import com.baba.callvault.integrations.hub.Hub
+import com.baba.callvault.integrations.hub.HubUploadWorker
 import com.baba.callvault.data.transcripts.SpeakerTurnsRepository
 import com.baba.callvault.data.transcripts.LibraryCounts
 import com.baba.callvault.data.transcripts.SummariesPage
@@ -407,6 +410,9 @@ fun HomeScreen(
      * back, and the audio it belongs to is on it again.
      */
     var playbackFor by rememberSaveable { mutableStateOf<String?>(null) }
+    // The case a recording was opened from: its calls, newest first, for the ‹ › bar at the bottom of
+    // the recording screen. Empty when the recording was opened from anywhere else.
+    var caseCalls by remember { mutableStateOf<List<Cases.Call>>(emptyList()) }
     // SECTION state, hoisted deliberately — one per list, all of them above the section switch.
     // Each list leaves composition twice over: while a recording is open (`playbackFor == null`
     // below) and whenever another section is showing. Remembered inside, someone who scrolled to the
@@ -812,6 +818,7 @@ fun HomeScreen(
             val closePlayback = {
                 viewModel.stopPlayback()
                 playbackFor = null
+                caseCalls = emptyList()
             }
             BackHandler { closePlayback() }
 
@@ -894,7 +901,14 @@ fun HomeScreen(
                 // Confirm first, and ask which copies when there are two of them — the same
                 // question the row's menu asks. This used to delete on the spot with nothing to
                 // stop it, on the one screen where a mis-tap costs the whole recording.
-                onDelete = { confirmDeleteFor = displayName }
+                onDelete = { confirmDeleteFor = displayName },
+                caseNav = if (caseCalls.any { it.recordingName == displayName }) {
+                    {
+                        CaseCallsBar(caseCalls, caseCalls.indexOfFirst { it.recordingName == displayName }) { target ->
+                            target.recordingName?.let { viewModel.stopPlayback(); playbackFor = it }
+                        }
+                    }
+                } else null,
             )
         }
     }
@@ -1023,6 +1037,100 @@ fun HomeScreen(
                 }
             },
         )
+    }
+
+    HomeSection.Cases -> {
+        // Hub calls (missed ones too, with their summaries) joined to this phone's recordings by the
+        // hub call id each upload stored. Re-read on every visit, like the hub's counts.
+        val recordingsNow = uiState.recordings
+        var hubError by rememberSaveable { mutableStateOf(false) }
+        val cases by produceState<List<Cases.Case>?>(null, section, recordingsNow) {
+            val local = recordingsNow.map { r ->
+                Cases.Call(
+                    key = "rec:" + r.displayName, phone = r.number, contactName = r.contactName,
+                    startedAtMs = r.startedAtMillis ?: r.lastModified,
+                    incoming = r.direction == RecordingDirection.INCOMING, outcome = "answered",
+                    talkSeconds = r.durationSeconds, summary = null, hubCallId = null, recordingName = r.displayName,
+                )
+            }
+            val hub = withContext<List<Cases.Call>>(Dispatchers.IO) {
+                val client = Hub.client(context) ?: return@withContext emptyList()
+                runCatching {
+                    val arr = client.listCalls()
+                    (0 until arr.length()).map { i ->
+                        val o = arr.getJSONObject(i)
+                        fun str(k: String) = o.optString(k).takeIf { it.isNotBlank() && it != "null" }
+                        Cases.Call(
+                            key = "hub:" + o.getString("id"), phone = str("phone"), contactName = str("contact_name"),
+                            startedAtMs = runCatching { java.time.OffsetDateTime.parse(o.getString("started_at")).toInstant().toEpochMilli() }
+                                .getOrDefault(0L),
+                            incoming = o.optString("direction") == "in", outcome = str("outcome"),
+                            talkSeconds = if (o.isNull("talk_seconds")) null else o.optLong("talk_seconds"),
+                            summary = str("summary"), hubCallId = o.getString("id"), recordingName = null,
+                        )
+                    }
+                }.onFailure { hubError = true }.getOrDefault(emptyList())
+            }
+            value = withContext(Dispatchers.Default) {
+                Cases.build(hub, local) { name -> HubUploadWorker.callIdFor(context, name) }
+            }
+        }
+        var openCaseKey by rememberSaveable { mutableStateOf<String?>(null) }
+        var openCallKey by rememberSaveable { mutableStateOf<String?>(null) }
+        val list = cases.orEmpty()
+        val openCase = list.firstOrNull { it.key == openCaseKey }
+        val openCall = openCase?.calls?.firstOrNull { it.key == openCallKey }
+        when {
+            openCase != null && openCall != null -> {
+                BackHandler { openCallKey = null }
+                val item = openCall.recordingName?.let { n -> uiState.recordings.firstOrNull { it.displayName == n } }
+                CallPageScreen(
+                    modifier = modifier,
+                    case = openCase,
+                    call = openCall,
+                    playback = playback,
+                    isThisPlaying = item != null && playback.activeUri == item.uri,
+                    onPlay = {
+                        if (item != null) {
+                            if (playback.activeUri == item.uri) viewModel.resumePlayback() else viewModel.play(item.uri)
+                        }
+                    },
+                    onPause = { viewModel.pausePlayback() },
+                    onSeek = { viewModel.seekTo(it) },
+                    onOpenCall = { openCallKey = it.key },
+                    onOpenFullPlayer = item?.let { { playbackFor = it.displayName } },
+                    onBack = { openCallKey = null },
+                )
+            }
+            openCase != null -> {
+                BackHandler { openCaseKey = null }
+                CaseScreen(
+                    modifier = modifier,
+                    case = openCase,
+                    onOpenCall = { openCallKey = it.key },
+                    onBack = { openCaseKey = null },
+                )
+            }
+            else -> CasesListScreen(
+                modifier = modifier,
+                cases = list,
+                loading = cases == null,
+                hubError = hubError,
+                // Straight to the newest call's recording screen (Siax, 9 Dec 2026); the full list of
+                // the case's calls only when nothing in it has audio on this phone.
+                onOpen = { case ->
+                    val playable = case.calls.filter { c -> c.recordingName != null && uiState.recordings.any { it.displayName == c.recordingName } }
+                    if (playable.isNotEmpty()) {
+                        caseCalls = playable
+                        playbackFor = playable.first().recordingName
+                    } else {
+                        openCaseKey = case.key
+                    }
+                },
+                onBack = { onSelectSection(HomeSection.Hub) },
+                onOpenSettings = onOpenSettings,
+            )
+        }
     }
 
     HomeSection.Transcripts -> {
@@ -2138,7 +2246,10 @@ private fun UpdatedBannerCard(version: String, onDismiss: () -> Unit) {
             )
             Spacer(Modifier.width(12.dp))
             Text(
-                text = stringResource(R.string.home_updated_banner_text, version),
+                // Test builds keep one version name (2.4.6) and differ only in the build number, so the
+                // number is shown too: «2.4.6 (109)» tells which build is really on the phone.
+                text = stringResource(R.string.home_updated_banner_text,
+                    if (version == com.baba.callvault.BuildConfig.VERSION_NAME) "$version (${com.baba.callvault.BuildConfig.VERSION_CODE})" else version),
                 style = MaterialTheme.typography.bodyMedium,
                 fontWeight = FontWeight.Medium,
                 color = MaterialTheme.colorScheme.onSurface,

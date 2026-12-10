@@ -278,7 +278,7 @@ class DaemonKeepAliveService : Service() {
                         TAG,
                         "Wireless debugging switched off by hand; " +
                             if (prefs.isWirelessDebuggingEnforced()) "the override setting is on, so CallVault may switch it back on"
-                            else "CallVault will leave it off",
+                            else "Hamdabir will leave it off",
                     )
                     // Android can write the switch off a moment before Wi-Fi is reported gone, which reads exactly
                     // like a tap. Measured on the OP9 (2026-09-15): Wi-Fi off, Android's "Disabling adbwifi" 0.18 s

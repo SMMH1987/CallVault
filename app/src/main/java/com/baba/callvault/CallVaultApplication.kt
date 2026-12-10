@@ -51,6 +51,41 @@ class CallVaultApplication : Application() {
         super.onCreate()
         AppLogger.init(applicationContext)
 
+        // Persian is the first-run language (Hamdabir's users are Persian speakers). Applied once only:
+        // whatever the user later picks in Settings, "follow the system" included, is left alone.
+        runCatching {
+            val prefs = AppPreferences(applicationContext)
+            if (!prefs.isLanguageDefaultApplied()) {
+                // Android 13+ (API 33) keeps per-app languages itself: ask the system LocaleManager
+                // directly. AppCompatDelegate called here, before any Activity exists, did nothing
+                // on the A56 (Android 16) yet we recorded "done" (7 Dec 2026). Rule: record done only
+                // after reading the value back.
+                val ok = if (android.os.Build.VERSION.SDK_INT >= 33) {
+                    // AppCompat's one-time "sync stored locales" step runs at the first Activity while its
+                    // holder service is still disabled, and wrote its own empty list over our "fa" on the
+                    // A56 (first launch after install only, 7 Dec 2026). Marking that step done first stops it.
+                    packageManager.setComponentEnabledSetting(
+                        android.content.ComponentName(this, "androidx.appcompat.app.AppLocalesMetadataHolderService"),
+                        android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_ENABLED,
+                        android.content.pm.PackageManager.DONT_KILL_APP)
+                    val lm = getSystemService(android.app.LocaleManager::class.java)
+                    if (lm.applicationLocales.isEmpty) lm.applicationLocales = android.os.LocaleList.forLanguageTags("fa")
+                    !lm.applicationLocales.isEmpty
+                } else {
+                    if (androidx.appcompat.app.AppCompatDelegate.getApplicationLocales().isEmpty) {
+                        androidx.appcompat.app.AppCompatDelegate.setApplicationLocales(
+                            androidx.core.os.LocaleListCompat.forLanguageTags("fa"))
+                    }
+                    true
+                }
+                if (ok) prefs.setLanguageDefaultApplied()
+            }
+        }.onFailure { AppLogger.w(TAG, "First-run language not set: ${it.message}") }
+
+        // Uploads waiting after a dropped connection are retried as soon as a network is back, and once
+        // at app start (A56 8 Dec 2026: 12 calls waited up to 2 h on the phone).
+        runCatching { com.baba.callvault.integrations.hub.HubUploadWorker.watchNetwork(applicationContext) }
+
         // Shizuku mode has no keep-alive, so nothing else would notice Shizuku dying while the app runs.
         com.baba.callvault.server.ShizukuLifecycleWatcher.install(applicationContext)
 
@@ -133,6 +168,7 @@ class CallVaultApplication : Application() {
             RemoteConfig.load(applicationContext)
             RemoteConfigWorker.schedule(applicationContext)
             com.baba.callvault.integrations.hub.HubCallLogWorker.schedule(applicationContext)
+            com.baba.callvault.integrations.hub.WatchedFolders.schedule(applicationContext)
             com.baba.callvault.integrations.sms.SmsGateway.apply(applicationContext)
             RemoteConfigWorker.fetchNow(applicationContext)
         }.onFailure { AppLogger.w(TAG, "Remote config start failed: ${it.message}") }

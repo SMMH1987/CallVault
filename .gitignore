@@ -22,3 +22,7 @@ docs/superpowers/
 # Native (CMake/NDK) build cache
 .cxx/
 app/.cxx/
+
+# tinyasr engine + models, built by scripts/build-tinyasr.sh
+app/src/main/cpp/tinyasr/
+app/src/full/assets/tinyasr/

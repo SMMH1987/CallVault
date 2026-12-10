@@ -32,10 +32,10 @@ data class WorkHours(val days: Set<DayOfWeek>, val start: LocalTime, val end: Lo
         day in days && (if (start <= end) time >= start && time < end else time >= start || time < end)
 
     companion object {
-        /** Default working week: Saturday to Wednesday, 09:00-18:00; each company sets its own. */
+        /** Default working week: Saturday to Wednesday, 08:00-17:00, the same as the hub's default; each company sets its own. */
         val DEFAULT = WorkHours(
             setOf(DayOfWeek.SATURDAY, DayOfWeek.SUNDAY, DayOfWeek.MONDAY, DayOfWeek.TUESDAY, DayOfWeek.WEDNESDAY),
-            LocalTime.of(9, 0), LocalTime.of(18, 0)
+            LocalTime.of(8, 0), LocalTime.of(17, 0)
         )
     }
 }
@@ -47,7 +47,11 @@ data class SecretaryConfig(
     val afterUnanswered: Int = 5,
     val workHours: WorkHours = WorkHours.DEFAULT,
     /** Numbers the secretary must never answer (VIPs, family). Normalised digits. */
-    val neverAnswer: Set<String> = emptySet()
+    val neverAnswer: Set<String> = emptySet(),
+    /** Hand-over outside working hours still rings the phone for staff (hub call_staff_off_hours). */
+    val callStaffOffHours: Boolean = false,
+    /** Outside working hours, how the phone gets attention: panel / buzz / ring (hub off_hours_staff_alert). */
+    val offHoursAlert: String = "buzz",
 ) {
     companion object {
         /** Reads the agent profile's flat keys (same keys as the editor fields). Missing keys keep defaults. */
@@ -62,13 +66,22 @@ data class SecretaryConfig(
                 else -> emptyList()
             }.map { it.trim() }.filter { it.isNotEmpty() }.toSet()
             val d = WorkHours.DEFAULT
+            // ISO weekday numbers (1 = Monday), as the hub sends them; missing or empty keeps the default week.
+            val days = when (val v = get("work_days")) {
+                is Iterable<*> -> v.mapNotNull { it?.toString()?.toDoubleOrNull()?.toInt() }
+                is String -> v.split(',').mapNotNull { it.trim().toIntOrNull() }
+                else -> emptyList()
+            }.filter { it in 1..7 }.map { DayOfWeek.of(it) }.toSet().ifEmpty { d.days }
             return SecretaryConfig(
                 enabled = b("secretary_enabled"),
                 modes = modes,
                 afterRings = i("after_rings", 4),
                 afterUnanswered = i("after_unanswered", 5),
-                workHours = d.copy(start = t("work_start", d.start), end = t("work_end", d.end)),
-                neverAnswer = never
+                workHours = d.copy(days = days, start = t("work_start", d.start), end = t("work_end", d.end)),
+                neverAnswer = never,
+                callStaffOffHours = b("call_staff_off_hours"),
+                offHoursAlert = get("off_hours_staff_alert")?.toString()?.takeIf { it in setOf("panel", "buzz", "ring") }
+                    ?: if (b("call_staff_off_hours")) "ring" else "buzz",
             )
         }
     }

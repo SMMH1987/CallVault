@@ -42,7 +42,7 @@ internal object AgentSchemaFallback {
     {"key": "tts_tags", "group": "voice", "type": "bool", "label_fa": "برچسب‌های لحن"},
     {"key": "out_sr", "group": "voice", "type": "int", "label_fa": "نرخ نمونه‌برداری خروجی (هرتز)"},
     {"key": "turn_mode", "group": "turn", "type": "enum", "label_fa": "روش",
-     "options": [{"value": "soniox", "label_fa": "Soniox"}, {"value": "silero_smartturn", "label_fa": "Silero + Smart Turn"}]},
+     "options": [{"value": "soniox", "label_fa": "روش ۱ (ابری)"}, {"value": "silero_smartturn", "label_fa": "روش ۲ (روی گوشی)"}]},
     {"key": "endpoint_sensitivity", "group": "turn", "type": "number", "label_fa": "حساسیت پایان حرف", "min": -1, "max": 1, "step": 0.1,
      "visible_if": {"key": "turn_mode", "equals": "soniox"}},
     {"key": "max_endpoint_delay_ms", "group": "turn", "type": "int", "label_fa": "حداکثر تأخیر پایان (میلی‌ثانیه)", "min": 500, "max": 3000, "step": 100,

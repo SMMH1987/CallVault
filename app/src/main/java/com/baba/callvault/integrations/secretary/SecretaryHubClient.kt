@@ -24,10 +24,17 @@ internal class SecretaryHubClient(baseUrl: String, private val token: String) {
 
     data class SpeechKeys(val sttUrl: String, val sttModel: String, val sttKey: String, val languageHints: List<String>,
                           val ttsUrl: String, val ttsModel: String, val ttsKey: String, val ttsLanguage: String,
-                          val voice: String?)
+                          val voice: String?,
+                          /** Extra STT settings from the hub (endpointing, context terms); overrides the app's defaults. */
+                          val sttTuning: org.json.JSONObject? = null)
 
     data class Session(val id: String, val say: String, val transferText: String, val goodbye: String,
-                       val maxTurns: Int, val speech: SpeechKeys?)
+                       val maxTurns: Int, val speech: SpeechKeys?,
+                       /** From the hub's secretary playbook: its version, sentences in the company's tone, timings. */
+                       val playbookVersion: String = "", val texts: Map<String, String> = emptyMap(),
+                       val timers: Map<String, Long> = emptyMap(),
+                       /** The company's switches for new behaviours (all off unless the dashboard turned them on). */
+                       val features: Map<String, Boolean> = emptyMap())
 
     data class Voice(val id: String, val label: String, val gender: String?)
 
@@ -38,19 +45,50 @@ internal class SecretaryHubClient(baseUrl: String, private val token: String) {
         return parseSession(JSONObject(request("POST", "/v1/secretary/sessions", body.toString())))
     }
 
-    fun turn(sessionId: String, text: String): SecretaryEngine.Reply {
-        val j = JSONObject(request("POST", "/v1/secretary/sessions/$sessionId/turn", JSONObject().put("text", text).toString()))
-        return SecretaryEngine.Reply(j.optString("say"), j.optString("action", "transfer"), j.optBoolean("order_complete"))
+    fun turn(sessionId: String, text: String, unsure: List<String> = emptyList()): SecretaryEngine.Reply {
+        val body = JSONObject().put("text", text)
+        if (unsure.isNotEmpty()) body.put("unsure", org.json.JSONArray(unsure.take(20)))
+        val j = JSONObject(request("POST", "/v1/secretary/sessions/$sessionId/turn", body.toString()))
+        return SecretaryEngine.Reply(j.optString("say"), j.optString("action", "transfer"), j.optBoolean("order_complete"),
+            listenExtraMs = j.optJSONObject("listen")?.optLong("extra_ms") ?: 0L)
+    }
+
+    fun staffMissed(sessionId: String, say: String) {
+        request("POST", "/v1/secretary/sessions/$sessionId/staff-missed", JSONObject().put("say", say).toString())
     }
 
     fun takeover(sessionId: String) {
         request("POST", "/v1/secretary/sessions/$sessionId/takeover", "{}")
     }
 
-    fun end(sessionId: String, outcome: String?, talkSeconds: Int) {
+    fun end(sessionId: String, outcome: String?, talkSeconds: Int, diag: JSONObject? = null) {
         val body = JSONObject().put("talk_seconds", talkSeconds)
         if (outcome != null) body.put("outcome", outcome)
+        if (diag != null) body.put("diag", diag)
         request("POST", "/v1/secretary/sessions/$sessionId/end", body.toString())
+    }
+
+    /** Posts [bytes] of filler to the hub's upload sink and returns how long it took, in ms (internet check). */
+    fun netProbe(bytes: Int): Long {
+        val payload = ByteArray(bytes)
+        val t0 = android.os.SystemClock.elapsedRealtime()
+        val conn = (URL("$base/v1/secretary/net-probe").openConnection() as HttpURLConnection).apply {
+            requestMethod = "POST"; connectTimeout = 10_000; readTimeout = 30_000; doOutput = true
+            setRequestProperty("Authorization", "Bearer $token")
+            setRequestProperty("Content-Type", "application/octet-stream")
+            setFixedLengthStreamingMode(payload.size)
+        }
+        try {
+            conn.outputStream.use { it.write(payload) }
+            val code = conn.responseCode
+            runCatching { conn.inputStream.use { it.readBytes() } }
+            if (code !in 200..299) throw HubError(code, "")
+            return android.os.SystemClock.elapsedRealtime() - t0
+        } finally { conn.disconnect() }
+    }
+
+    fun netReport(report: JSONObject) {
+        request("POST", "/v1/secretary/net-report", report.toString())
     }
 
     fun voices(): Pair<String?, List<Voice>> {
@@ -106,10 +144,19 @@ internal class SecretaryHubClient(baseUrl: String, private val token: String) {
                     ttsUrl = tts.getString("url"), ttsModel = tts.getString("model"), ttsKey = tts.getString("api_key"),
                     ttsLanguage = tts.optString("language", "fa"),
                     voice = tts.optString("voice").takeIf { v -> v.isNotBlank() && v != "null" },
+                    sttTuning = org.json.JSONObject().also { t ->
+                        for (k in SpeechTuning.STT_KEYS) if (stt.has(k)) t.put(k, stt.get(k))
+                    }.takeIf { it.length() > 0 },
                 )
             }
+            val pb = j.optJSONObject("playbook")
+            val texts = pb?.optJSONObject("texts")?.let { o -> o.keys().asSequence().associateWith { k -> o.optString(k) } } ?: emptyMap()
+            val timers = pb?.optJSONObject("timers")?.let { o -> o.keys().asSequence().associateWith { k -> o.optLong(k) } } ?: emptyMap()
+            val features = pb?.optJSONObject("features")?.let { o -> o.keys().asSequence().associateWith { k -> o.optBoolean(k) } } ?: emptyMap()
+            // 25 = the hub's default (an older hub that sends none); was 12 here, a second, different default.
             return Session(j.getString("id"), j.getString("say"), j.optString("transfer_message"),
-                j.optString("goodbye"), j.optInt("max_turns", 12), speech)
+                j.optString("goodbye"), j.optInt("max_turns", 25), speech,
+                pb?.optString("version").orEmpty(), texts, timers, features)
         }
     }
 }
