@@ -25,9 +25,11 @@ class SmsPolicyTest {
 
     @Test
     fun missingDryRunMeansTestModeAndLimitsCannotBeLoosened() {
-        val c = SmsConfig.parse("""{"enabled":true,"daily_cap":500,"min_gap_seconds":1}""")!!
+        val c = SmsConfig.parse("""{"enabled":true,"daily_cap":5000,"min_gap_seconds":1}""")!!
         assertTrue(c.dryRun)
-        assertEquals(40, c.dailyCap)
+        assertEquals(500, c.dailyCap)   // hard ceiling; 41-500 is allowed with a hub-side warning
+        assertEquals(100, SmsConfig.parse("""{"daily_cap":100}""")!!.dailyCap)
+        assertEquals(40, SmsConfig.parse("""{"enabled":true}""")!!.dailyCap)   // no cap from the hub = safe 40
         assertEquals(20, c.minGapSeconds)
         assertNull(SmsConfig.parse("not json"))
     }

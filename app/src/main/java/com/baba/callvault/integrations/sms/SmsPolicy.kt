@@ -16,7 +16,8 @@ import org.json.JSONObject
  *
  * The hub decides what to send and when; the phone only enforces the same safety limits a second
  * time, so a hub bug cannot get the shop's SIM card blocked by the operator. The limits match the
- * Mental Rules plugin's SIM gateway (40 a day, 20 seconds apart, no marketing from the SIM).
+ * Mental Rules plugin's SIM gateway (20 seconds apart, no marketing from the SIM). The daily cap
+ * defaults to 40 and may be set up to 500 from the hub, which warns above 40.
  */
 
 /** What the hub tells the phone about SMS, from GET /v1/sms/config. */
@@ -40,7 +41,8 @@ internal data class SmsConfig(
 ) {
     companion object {
         /** The plugin's SIM limits. The phone never goes above these, whatever the hub sends. */
-        const val MAX_DAILY_CAP = 40
+        const val SAFE_DAILY_CAP = 40    // used when the hub sends no cap
+        const val MAX_DAILY_CAP = 500   // hard ceiling; the hub warns above its safe 40 (Siax 14 Dec)
         const val MIN_GAP_SECONDS = 20
 
         fun parse(json: String?): SmsConfig? {
@@ -51,7 +53,7 @@ internal data class SmsConfig(
                 // Missing means test mode: a half-configured hub must not reach customers.
                 dryRun = o.optBoolean("dry_run", true),
                 testPhones = o.optJSONArray("test_phones").strings().map(SmsRules::phoneKey).filter { it.isNotEmpty() }.toSet(),
-                dailyCap = o.optInt("daily_cap", MAX_DAILY_CAP).coerceIn(0, MAX_DAILY_CAP),
+                dailyCap = o.optInt("daily_cap", SAFE_DAILY_CAP).coerceIn(0, MAX_DAILY_CAP),
                 minGapSeconds = o.optInt("min_gap_seconds", MIN_GAP_SECONDS).coerceAtLeast(MIN_GAP_SECONDS),
                 inboundSenders = o.optJSONArray("inbound_senders").strings().filter { it.isNotBlank() },
                 defaultSimSlot = if (o.has("default_sim_slot") && !o.isNull("default_sim_slot")) o.optInt("default_sim_slot") else null,
