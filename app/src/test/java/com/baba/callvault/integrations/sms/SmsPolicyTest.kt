@@ -25,9 +25,11 @@ class SmsPolicyTest {
 
     @Test
     fun missingDryRunMeansTestModeAndLimitsCannotBeLoosened() {
-        val c = SmsConfig.parse("""{"enabled":true,"daily_cap":500,"min_gap_seconds":1}""")!!
+        val c = SmsConfig.parse("""{"enabled":true,"daily_cap":5000,"min_gap_seconds":1}""")!!
         assertTrue(c.dryRun)
-        assertEquals(40, c.dailyCap)
+        assertEquals(500, c.dailyCap)   // hard ceiling; 41-500 is allowed with a hub-side warning
+        assertEquals(100, SmsConfig.parse("""{"daily_cap":100}""")!!.dailyCap)
+        assertEquals(40, SmsConfig.parse("""{"enabled":true}""")!!.dailyCap)   // no cap from the hub = safe 40
         assertEquals(20, c.minGapSeconds)
         assertNull(SmsConfig.parse("not json"))
     }
@@ -73,5 +75,13 @@ class SmsPolicyTest {
         assertEquals(1, a.single().simSlot)
         assertEquals("otp", a.single().kind)
         assertEquals(1, OutboxItem.parseList("""[{"id":"c","to":"0912","text":"y"}]""").size)
+    }
+
+    @Test
+    fun capWaitStopsLeasingUntilTheOldestSendIsADayOld() {
+        val now = 10L * SmsRules.DAY_MS
+        assertEquals(0L, SmsRules.capWaitMs(listOf(now - 1000), 2, now))
+        val sent = listOf(now - 5 * 3_600_000L, now - 60_000L)
+        assertEquals(SmsRules.DAY_MS - 5 * 3_600_000L, SmsRules.capWaitMs(sent, 2, now))
     }
 }

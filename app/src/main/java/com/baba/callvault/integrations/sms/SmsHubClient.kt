@@ -29,6 +29,15 @@ internal class SmsHubClient(baseUrl: String, private val token: String) {
     /** GET /v1/sms/outbox: leases up to [limit] messages for this phone. Unreported ones return to the queue. */
     fun outbox(limit: Int): List<OutboxItem> = OutboxItem.parseList(request("GET", "/v1/sms/outbox?limit=$limit"))
 
+    /**
+     * Long-poll (RFC 6202 section 2): the hub holds this request open for up to [waitSeconds] and
+     * answers the moment a message is queued. The read timeout must outlast the wait, or the phone
+     * would give up just before the hub answers.
+     */
+    fun outboxWait(limit: Int, waitSeconds: Int): List<OutboxItem> = OutboxItem.parseList(
+        request("GET", "/v1/sms/outbox?limit=$limit&wait=$waitSeconds", readTimeoutMs = (waitSeconds + 20) * 1000),
+    )
+
     /** POST /v1/sms/status with a batch of results (queued, sent, delivered, failed). */
     fun reportStatus(items: JSONArray) {
         request("POST", "/v1/sms/status", JSONObject().put("items", items).toString())
@@ -39,11 +48,11 @@ internal class SmsHubClient(baseUrl: String, private val token: String) {
         request("POST", "/v1/sms/inbound", JSONObject().put("messages", messages).toString())
     }
 
-    private fun request(method: String, path: String, body: String? = null): String {
+    private fun request(method: String, path: String, body: String? = null, readTimeoutMs: Int = 30_000): String {
         val conn = (URL(base + path).openConnection() as HttpURLConnection).apply {
             requestMethod = method
             connectTimeout = 20_000
-            readTimeout = 30_000
+            readTimeout = readTimeoutMs
             setRequestProperty("Authorization", "Bearer $token")
             setRequestProperty("Accept", "application/json")
         }
