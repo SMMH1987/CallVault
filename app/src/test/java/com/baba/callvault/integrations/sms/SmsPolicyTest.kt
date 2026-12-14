@@ -76,4 +76,12 @@ class SmsPolicyTest {
         assertEquals("otp", a.single().kind)
         assertEquals(1, OutboxItem.parseList("""[{"id":"c","to":"0912","text":"y"}]""").size)
     }
+
+    @Test
+    fun capWaitStopsLeasingUntilTheOldestSendIsADayOld() {
+        val now = 10L * SmsRules.DAY_MS
+        assertEquals(0L, SmsRules.capWaitMs(listOf(now - 1000), 2, now))
+        val sent = listOf(now - 5 * 3_600_000L, now - 60_000L)
+        assertEquals(SmsRules.DAY_MS - 5 * 3_600_000L, SmsRules.capWaitMs(sent, 2, now))
+    }
 }

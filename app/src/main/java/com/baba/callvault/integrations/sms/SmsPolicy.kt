@@ -170,6 +170,17 @@ internal object SmsRules {
     fun prune(sentAt: List<Long>, now: Long): List<Long> = sentAt.filter { now - it < DAY_MS }.sorted()
 
     const val DAY_MS = 24L * 60 * 60 * 1000
+
+    /**
+     * How long until this SIM may send again under the daily cap; 0 = it may send now. Checked
+     * BEFORE leasing: a capped phone that still leases holds messages it cannot send, and each
+     * expired lease counts toward the hub's 5-lease limit, so they would end up "dead".
+     */
+    fun capWaitMs(sentAt: List<Long>, cap: Int, now: Long): Long {
+        val day = prune(sentAt, now)
+        if (day.size < cap) return 0
+        return (day[day.size - cap] + DAY_MS - now).coerceAtLeast(1_000)
+    }
 }
 
 internal fun JSONArray?.strings(): List<String> =

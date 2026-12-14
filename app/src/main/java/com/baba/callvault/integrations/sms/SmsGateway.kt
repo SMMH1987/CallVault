@@ -208,6 +208,7 @@ class SmsOutboxWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(
         } ?: return Result.success()
         if (!config.enabled) return Result.success()
 
+        if (SmsRules.capWaitMs(store.sentAt(), config.dailyCap, System.currentTimeMillis()) > 0) return Result.success()
         val items = try { client.outbox(BATCH) } catch (e: IOException) {
             AppLogger.w(SmsGateway.TAG, "Outbox fetch failed: ${e.message}")
             return Result.retry()
