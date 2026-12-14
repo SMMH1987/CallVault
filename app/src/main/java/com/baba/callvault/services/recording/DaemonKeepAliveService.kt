@@ -402,6 +402,9 @@ class DaemonKeepAliveService : Service() {
         // permanent foreground presence, so watching for VoIP calls costs no extra process and no
         // second notification, and VoIP gets exactly the same lifetime as carrier recording.
         voipDetector.sync()
+        // Same reason: this permanent foreground presence lets the SMS gateway hold a long-poll open,
+        // so a queued SMS leaves in about a second instead of after up to 15 minutes.
+        com.baba.callvault.integrations.sms.SmsLivePoller.start(applicationContext)
 
         // Kick the watchdog now (first tick warms the daemon immediately if it's cold).
         lastReady = null
@@ -665,6 +668,7 @@ class DaemonKeepAliveService : Service() {
         runCatching { contentResolver.unregisterContentObserver(wirelessDebuggingObserver) }
         runCatching { contentResolver.unregisterContentObserver(developerOptionsObserver) }
         runCatching { voipDetector.stop() }
+        com.baba.callvault.integrations.sms.SmsLivePoller.stop()
         watchdogHandler.removeCallbacks(watchdog)
         watchdogHandler.removeCallbacks(healSharedNoticeRunnable)
         RecorderConnection.onDeath = null

@@ -38,6 +38,7 @@ import com.baba.callvault.utils.AppLogger
 import java.io.IOException
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.sync.withLock
 import org.json.JSONObject
 
 /**
@@ -136,6 +137,48 @@ internal object SmsGateway {
         return PendingIntent.getBroadcast(context, 0, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE)
     }
 
+
+    /** One send at a time across the periodic worker and the live poller, so the SIM gap and cap hold. */
+    private val sendLock = kotlinx.coroutines.sync.Mutex()
+
+    /**
+     * Sends leased [items] within the SIM limits (gap, daily cap, test mode), then uploads the results.
+     * Shared by [SmsOutboxWorker] (every 15 minutes) and [SmsLivePoller] (within about a second).
+     */
+    suspend fun process(context: Context, config: SmsConfig, items: List<OutboxItem>, budgetMs: Long) {
+        if (items.isEmpty()) return
+        val store = SmsStore(context)
+        val started = System.currentTimeMillis()
+        sendLock.withLock {
+            for (item in items) {
+                if (System.currentTimeMillis() - started > budgetMs) break
+                if (store.wasSent(item.id)) continue   // leased again before our result reached the hub
+                var decision = SmsRules.decide(item, config, store.sentAt(), System.currentTimeMillis(), BuildConfig.DEBUG)
+                if (decision is SendDecision.Wait) {
+                    delay(decision.millis)
+                    decision = SmsRules.decide(item, config, store.sentAt(), System.currentTimeMillis(), BuildConfig.DEBUG)
+                }
+                when (decision) {
+                    SendDecision.Send -> {
+                        store.markSending(item.id, System.currentTimeMillis())
+                        try {
+                            SmsGateway.send(context, item, config.defaultSimSlot)
+                            store.queueStatus(item.id, "queued")
+                            AppLogger.i(SmsGateway.TAG, "Handed ${item.id} (${item.kind}) to the SIM")
+                        } catch (e: Exception) {
+                            store.queueStatus(item.id, "failed", "send_error: ${e.javaClass.simpleName}")
+                            AppLogger.e(SmsGateway.TAG, "Send ${item.id} failed: ${e.message}")
+                        }
+                    }
+                    is SendDecision.Refuse -> store.queueStatus(item.id, "failed", decision.reason)
+                    SendDecision.CapReached -> { AppLogger.w(SmsGateway.TAG, "Daily SIM cap reached"); break }
+                    is SendDecision.Wait -> break
+                }
+            }
+        }
+        flushReports(context)
+    }
+
     private const val PERIODIC = "sms_outbox"
     private const val NOW = "sms_outbox_now"
     private const val REPORT = "sms_report"
@@ -165,37 +208,11 @@ class SmsOutboxWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(
         } ?: return Result.success()
         if (!config.enabled) return Result.success()
 
-        val started = System.currentTimeMillis()
         val items = try { client.outbox(BATCH) } catch (e: IOException) {
             AppLogger.w(SmsGateway.TAG, "Outbox fetch failed: ${e.message}")
             return Result.retry()
         }
-        for (item in items) {
-            if (System.currentTimeMillis() - started > BUDGET_MS) break
-            if (store.wasSent(item.id)) continue   // leased again before our result reached the hub
-            var decision = SmsRules.decide(item, config, store.sentAt(), System.currentTimeMillis(), BuildConfig.DEBUG)
-            if (decision is SendDecision.Wait) {
-                delay(decision.millis)
-                decision = SmsRules.decide(item, config, store.sentAt(), System.currentTimeMillis(), BuildConfig.DEBUG)
-            }
-            when (decision) {
-                SendDecision.Send -> {
-                    store.markSending(item.id, System.currentTimeMillis())
-                    try {
-                        SmsGateway.send(context, item, config.defaultSimSlot)
-                        store.queueStatus(item.id, "queued")
-                        AppLogger.i(SmsGateway.TAG, "Handed ${item.id} (${item.kind}) to the SIM")
-                    } catch (e: Exception) {
-                        store.queueStatus(item.id, "failed", "send_error: ${e.javaClass.simpleName}")
-                        AppLogger.e(SmsGateway.TAG, "Send ${item.id} failed: ${e.message}")
-                    }
-                }
-                is SendDecision.Refuse -> store.queueStatus(item.id, "failed", decision.reason)
-                SendDecision.CapReached -> { AppLogger.w(SmsGateway.TAG, "Daily SIM cap reached"); break }
-                is SendDecision.Wait -> break
-            }
-        }
-        SmsGateway.flushReports(context)
+        SmsGateway.process(context, config, items, BUDGET_MS)
         return Result.success()
     }
 
