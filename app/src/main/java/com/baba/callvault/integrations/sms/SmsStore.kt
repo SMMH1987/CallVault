@@ -19,7 +19,7 @@ import org.json.JSONObject
  * re-leased message never goes twice), and results waiting for the network. Results are queued here
  * first and sent later, so nothing is lost when the phone is offline.
  */
-internal class SmsStore(context: Context) {
+internal class SmsStore private constructor(context: Context, @Suppress("UNUSED_PARAMETER") shared: Unit) {
 
     private val prefs: SharedPreferences = context.applicationContext.getSharedPreferences(FILE, Context.MODE_PRIVATE)
 
@@ -27,18 +27,26 @@ internal class SmsStore(context: Context) {
     fun config(): SmsConfig? = SmsConfig.parse(configJson())
     fun saveConfig(json: String) = prefs.edit { putString(CONFIG, json) }
 
-    fun sentAt(): List<Long> = longs(SENT_AT)
-    fun sentToday(now: Long = System.currentTimeMillis()): Int = SmsRules.prune(sentAt(), now).size
+    /**
+     * Send times of one SIM. Times from before the per-SIM count (the plain [SENT_AT] list) count for
+     * every SIM until they are a day old, so an app update never resets a cap.
+     */
+    fun sentAt(slot: Int): List<Long> = longs(SENT_AT) + longs(SENT_AT + "_" + slot)
+
+    /** All SIMs together, for the settings screen. */
+    fun sentToday(now: Long = System.currentTimeMillis()): Int =
+        prefs.all.keys.filter { it.startsWith(SENT_AT) }.sumOf { SmsRules.prune(longs(it), now).size }
 
     fun wasSent(id: String): Boolean = strings(SENT_IDS).contains(id)
 
     /** Records a message as handed to the radio: counts toward the cap and is never sent again. */
     @Synchronized
-    fun markSending(id: String, now: Long) {
-        val times = SmsRules.prune(sentAt(), now) + now
+    fun markSending(id: String, slot: Int, now: Long) {
+        val key = SENT_AT + "_" + slot
+        val times = SmsRules.prune(longs(key), now) + now
         val ids = (strings(SENT_IDS) + id).takeLast(MAX_IDS)
         prefs.edit {
-            putString(SENT_AT, JSONArray(times).toString())
+            putString(key, JSONArray(times).toString())
             putString(SENT_IDS, JSONArray(ids).toString())
         }
     }
@@ -111,6 +119,12 @@ internal class SmsStore(context: Context) {
     private fun strings(key: String): List<String> = array(key).strings()
 
     companion object {
+        @Volatile private var instance: SmsStore? = null
+
+        /** One shared store: its @Synchronized only protects the queues when every caller uses the same object. */
+        operator fun invoke(context: Context): SmsStore =
+            instance ?: synchronized(this) { instance ?: SmsStore(context.applicationContext, Unit).also { instance = it } }
+
         private const val FILE = "sms_gateway"
         private const val CONFIG = "config"
         private const val SENT_AT = "sent_at"

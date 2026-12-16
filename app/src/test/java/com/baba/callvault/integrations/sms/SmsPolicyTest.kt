@@ -30,7 +30,8 @@ class SmsPolicyTest {
         assertEquals(500, c.dailyCap)   // hard ceiling; 41-500 is allowed with a hub-side warning
         assertEquals(100, SmsConfig.parse("""{"daily_cap":100}""")!!.dailyCap)
         assertEquals(40, SmsConfig.parse("""{"enabled":true}""")!!.dailyCap)   // no cap from the hub = safe 40
-        assertEquals(20, c.minGapSeconds)
+        assertEquals(5, c.minGapSeconds)
+        assertEquals(5, SmsConfig.parse("""{"enabled":true}""")!!.minGapSeconds)
         assertNull(SmsConfig.parse("not json"))
     }
 
@@ -75,6 +76,26 @@ class SmsPolicyTest {
         assertEquals(1, a.single().simSlot)
         assertEquals("otp", a.single().kind)
         assertEquals(1, OutboxItem.parseList("""[{"id":"c","to":"0912","text":"y"}]""").size)
+    }
+
+    @Test
+    fun eachSimHasItsOwnLimitsAndAnOlderHubKeepsTheGeneralOnes() {
+        val c = SmsConfig.parse("""{"enabled":true,"dry_run":false,"daily_cap":40,"min_gap_seconds":20,
+            "sim_limits":[{"slot":0,"daily_cap":1,"min_gap_seconds":5},{"slot":1,"daily_cap":9000,"min_gap_seconds":1}]}""")!!
+        assertEquals(SendDecision.CapReached, SmsRules.decide(item(), c.forSlot(0), listOf(now - 60_000), now))
+        assertEquals(SendDecision.Wait(4_000), SmsRules.decide(item(), c.forSlot(1), listOf(now - 1_000), now))
+        assertEquals(500, c.forSlot(1).dailyCap)
+        assertEquals(501, c.totalDailyCap)
+        assertEquals(20, live.forSlot(1).minGapSeconds)
+    }
+
+    @Test
+    fun androidsOwnThirtyPartsPerMinuteIsNeverExceeded() {
+        val sent = List(28) { now - 50_000L } + now
+        assertEquals(0L, SmsRules.androidWaitMs(sent, 1, now))
+        assertEquals(10_001L, SmsRules.androidWaitMs(sent, 2, now))
+        assertEquals(0L, SmsRules.androidWaitMs(sent, 2, now + 10_001))
+        assertEquals(0L, SmsRules.androidWaitMs(emptyList(), 31, now))
     }
 
     @Test

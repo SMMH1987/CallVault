@@ -17,6 +17,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
+import android.os.PowerManager
 import android.provider.Telephony
 import android.telephony.SmsManager
 import android.telephony.SubscriptionManager
@@ -37,7 +38,9 @@ import com.baba.callvault.integrations.hub.Hub
 import com.baba.callvault.utils.AppLogger
 import java.io.IOException
 import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.withLock
 import org.json.JSONObject
 
@@ -97,8 +100,8 @@ internal object SmsGateway {
 
     /** Hands one message to the radio. The result comes back to [SmsResultReceiver]. */
     @SuppressLint("MissingPermission")
-    fun send(context: Context, item: OutboxItem, defaultSlot: Int?) {
-        val manager = managerFor(context, item.simSlot ?: defaultSlot)
+    private fun send(context: Context, item: OutboxItem, slot: Int) {
+        val manager = managerFor(context, slot)
         val parts = manager.divideMessage(item.text)
         val sent = ArrayList<PendingIntent>()
         val delivered = ArrayList<PendingIntent>()
@@ -147,36 +150,87 @@ internal object SmsGateway {
      */
     suspend fun process(context: Context, config: SmsConfig, items: List<OutboxItem>, budgetMs: Long) {
         if (items.isEmpty()) return
-        val store = SmsStore(context)
-        val started = System.currentTimeMillis()
         sendLock.withLock {
-            for (item in items) {
-                if (System.currentTimeMillis() - started > budgetMs) break
-                if (store.wasSent(item.id)) continue   // leased again before our result reached the hub
-                var decision = SmsRules.decide(item, config, store.sentAt(), System.currentTimeMillis(), BuildConfig.DEBUG)
-                if (decision is SendDecision.Wait) {
-                    delay(decision.millis)
-                    decision = SmsRules.decide(item, config, store.sentAt(), System.currentTimeMillis(), BuildConfig.DEBUG)
-                }
-                when (decision) {
-                    SendDecision.Send -> {
-                        store.markSending(item.id, System.currentTimeMillis())
-                        try {
-                            SmsGateway.send(context, item, config.defaultSimSlot)
-                            store.queueStatus(item.id, "queued")
-                            AppLogger.i(SmsGateway.TAG, "Handed ${item.id} (${item.kind}) to the SIM")
-                        } catch (e: Exception) {
-                            store.queueStatus(item.id, "failed", "send_error: ${e.javaClass.simpleName}")
-                            AppLogger.e(SmsGateway.TAG, "Send ${item.id} failed: ${e.message}")
-                        }
-                    }
-                    is SendDecision.Refuse -> store.queueStatus(item.id, "failed", decision.reason)
-                    SendDecision.CapReached -> { AppLogger.w(SmsGateway.TAG, "Daily SIM cap reached"); break }
-                    is SendDecision.Wait -> break
+            withCpuAwake(context, budgetMs) {
+                coroutineScope {   // each SIM has its own gap and cap, so two SIMs send side by side
+                    items.groupBy { slotFor(context, it.simSlot ?: config.defaultSimSlot) }
+                        .forEach { (slot, lane) -> launch { sendLane(context, config.forSlot(slot), slot, lane, budgetMs) } }
                 }
             }
         }
         flushReports(context)
+    }
+
+    private suspend fun sendLane(context: Context, config: SmsConfig, slot: Int, items: List<OutboxItem>, budgetMs: Long) {
+        val store = SmsStore(context)
+        val started = System.currentTimeMillis()
+        for (item in items) {
+            if (System.currentTimeMillis() - started > budgetMs) break
+            if (store.wasSent(item.id)) continue   // leased again before our result reached the hub
+            var decision = SmsRules.decide(item, config, store.sentAt(slot), System.currentTimeMillis(), BuildConfig.DEBUG)
+            if (decision is SendDecision.Wait) {
+                delay(decision.millis)
+                decision = SmsRules.decide(item, config, store.sentAt(slot), System.currentTimeMillis(), BuildConfig.DEBUG)
+            }
+            when (decision) {
+                SendDecision.Send -> {
+                    awaitAndroidLimit(managerFor(context, slot).divideMessage(item.text).size)
+                    store.markSending(item.id, slot, System.currentTimeMillis())
+                    try {
+                        send(context, item, slot)
+                        store.queueStatus(item.id, "queued")
+                        AppLogger.i(TAG, "Handed ${item.id} (${item.kind}) to SIM ${slot + 1}")
+                    } catch (e: Exception) {
+                        store.queueStatus(item.id, "failed", "send_error: ${e.javaClass.simpleName}")
+                        AppLogger.e(TAG, "Send ${item.id} failed: ${e.message}")
+                    }
+                }
+                is SendDecision.Refuse -> store.queueStatus(item.id, "failed", decision.reason)
+                SendDecision.CapReached -> { AppLogger.w(TAG, "Daily cap of SIM ${slot + 1} reached"); break }
+                is SendDecision.Wait -> break
+            }
+        }
+    }
+
+    /**
+     * The SIM that will really send: the wanted slot when a SIM is in it, else the phone's default SMS
+     * SIM. Resolved before counting, so a message is always counted on the SIM it leaves from.
+     */
+    private fun slotFor(context: Context, wanted: Int?): Int {
+        val active = SimSlots.active(context)
+        return wanted?.takeIf { w -> active.any { it.slot == w } }
+            ?: SimSlots.slotForSubscription(context, SubscriptionManager.getDefaultSmsSubscriptionId())
+            ?: active.firstOrNull()?.slot ?: 0
+    }
+
+    /** Until some SIM may send again under its cap; 0 = one may now. Checked before leasing. */
+    fun capWaitMs(context: Context, config: SmsConfig): Long {
+        val slots = config.simLimits.keys.ifEmpty { setOf(config.defaultSimSlot) }.map { slotFor(context, it) }
+        val now = System.currentTimeMillis()
+        return slots.minOf { SmsRules.capWaitMs(SmsStore(context).sentAt(it), config.forSlot(it).dailyCap, now) }
+    }
+
+    private val partTimes = ArrayList<Long>()
+    private val partLock = kotlinx.coroutines.sync.Mutex()
+
+    /** Holds [parts] places in Android's own per-minute limit, waiting for room when it is full. */
+    private suspend fun awaitAndroidLimit(parts: Int) = partLock.withLock {
+        val wait = SmsRules.androidWaitMs(partTimes, parts, System.currentTimeMillis())
+        if (wait > 0) delay(wait)
+        val now = System.currentTimeMillis()
+        partTimes.removeAll { now - it > SmsRules.ANDROID_WINDOW_MS }
+        repeat(parts) { partTimes += now }
+    }
+
+    /**
+     * delay() does not advance while the CPU sleeps, and with the screen off the CPU sleeps between
+     * two sends: a 20 s gap took 34-49 s on the A56. The lock is held only while a batch is being sent.
+     */
+    private suspend fun withCpuAwake(context: Context, budgetMs: Long, block: suspend () -> Unit) {
+        val lock = context.getSystemService(PowerManager::class.java)
+            .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "callvault:sms")
+        lock.acquire(budgetMs + 60_000L)
+        try { block() } finally { if (lock.isHeld) lock.release() }
     }
 
     private const val PERIODIC = "sms_outbox"
@@ -208,7 +262,7 @@ class SmsOutboxWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(
         } ?: return Result.success()
         if (!config.enabled) return Result.success()
 
-        if (SmsRules.capWaitMs(store.sentAt(), config.dailyCap, System.currentTimeMillis()) > 0) return Result.success()
+        if (SmsGateway.capWaitMs(context, config) > 0) return Result.success()
         val items = try { client.outbox(BATCH) } catch (e: IOException) {
             AppLogger.w(SmsGateway.TAG, "Outbox fetch failed: ${e.message}")
             return Result.retry()

@@ -65,8 +65,8 @@ internal fun SmsGatewaySection(preferences: AppPreferences, expanded: Boolean, o
                 !granted -> stringResource(R.string.sms_status_no_permission)
                 config == null -> stringResource(R.string.sms_status_waiting)
                 !config.enabled -> stringResource(R.string.sms_status_hub_off)
-                config.dryRun -> stringResource(R.string.sms_status_dry_run, sentToday, config.dailyCap)
-                else -> stringResource(R.string.sms_status_live, sentToday, config.dailyCap)
+                config.dryRun -> stringResource(R.string.sms_status_dry_run, sentToday, config.totalDailyCap)
+                else -> stringResource(R.string.sms_status_live, sentToday, config.totalDailyCap)
             }
             NavigationRow(
                 icon = Icons.Filled.Info,

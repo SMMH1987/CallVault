@@ -10,5 +10,5 @@
     <string name="sms_status_hub_off">Turned off on the hub.</string>
     <string name="sms_status_dry_run">Test mode: only test numbers. Sent today: %1$d of %2$d</string>
     <string name="sms_status_live">Live. Sent today: %1$d of %2$d</string>
-    <string name="sms_rules_hint">At most 40 a day, 20 seconds apart, never marketing. Other incoming SMS are never read.</string>
+    <string name="sms_rules_hint">The daily cap and the gap of each SIM are set on the hub; never marketing. Other incoming SMS are never read.</string>
 </resources>

@@ -71,7 +71,7 @@ internal object SmsLivePoller {
                 }
                 val cfg = config
                 if (cfg == null || !cfg.enabled) { delay(IDLE_MS); continue }
-                val capWait = SmsRules.capWaitMs(SmsStore(context).sentAt(), cfg.dailyCap, System.currentTimeMillis())
+                val capWait = SmsGateway.capWaitMs(context, cfg)
                 if (capWait > 0) { delay(capWait.coerceAtMost(IDLE_MS * 10)); continue }   // don't lease what we can't send
                 val asked = System.currentTimeMillis()
                 val items = client.outboxWait(BATCH, WAIT_SECONDS)

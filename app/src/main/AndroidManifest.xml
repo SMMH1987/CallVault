@@ -37,6 +37,8 @@
     <uses-permission android:name="android.permission.ANSWER_PHONE_CALLS" />
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
     <uses-permission android:name="android.permission.VIBRATE" />
+    <!-- Keeps the CPU awake while a batch of SMS is being sent, so the gap between two is the real one. -->
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
 
     <!--
          Required to read call log history and to receive the phone number in the PHONE_STATE broadcast intent.
